@@ -1,0 +1,66 @@
+<!doctype html><html lang="ca"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1a20"><title>Jota Delay</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1a20;color:#eeeae2;font:500 15px/1.2 -apple-system,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+body{display:flex;flex-direction:column;gap:12px;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 14px)}
+#dot{width:24px;height:24px;border-radius:50%;background:#f2c14e;opacity:.12;flex:none}
+header{display:flex;align-items:center;gap:8px}
+#bpm{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums}
+#st{color:#a7a2b0;flex:1;font-size:13px;min-width:0}#st.on{color:#f2c14e}
+button{font:600 16px -apple-system,system-ui,sans-serif;color:#eeeae2;background:#2d2b35;border:0;border-radius:10px;min-height:46px;padding:0 10px}
+button.on{background:#f2c14e;color:#1b1a20}
+main{flex:1;display:flex;gap:12px;min-height:0}
+.f{position:relative;background:#26242d;border-radius:16px;overflow:hidden;touch-action:none}
+.f i{position:absolute;left:0;right:0;bottom:0;background:#f2c14e}
+.f b{position:absolute;left:0;right:0;height:8px;background:#fff;margin-bottom:-4px}
+.f span{position:absolute;left:14px;top:14px;font-weight:600;mix-blend-mode:difference;pointer-events:none}
+.f em{position:absolute;right:14px;top:14px;font-style:normal;mix-blend-mode:difference;font-variant-numeric:tabular-nums}
+#f0{flex:2}#f1{flex:1}#f1 i{background:#5d5670}#f1 em{top:36px;right:auto;left:14px}
+.r{display:flex;gap:6px}.r button{flex:1;padding:0}
+#snd{display:none;flex:1;flex-direction:column;gap:10px}
+#snd .f{flex:1}#snd .f i{top:0;right:auto;background:#5d5670}#snd .f span,#snd .f em,#f1 span,#f1 em{mix-blend-mode:normal}#snd .f b{display:none}
+body.snd main{display:none}body.snd #snd{display:flex}
+#tap{min-height:68px;font-size:20px}#tap.on{background:#eeeae2}
+#off{display:none;position:fixed;inset:0;background:#1b1a20ee;align-items:center;justify-content:center;font-size:20px}body.off #off{display:flex}
+</style></head><body>
+<header><div id="bpm">--</div><i id="dot"></i><div id="st"></div><button id="auto">Auto</button><button id="more">So</button></header>
+<main><div class="f" id="f0"></div><div class="f" id="f1"></div></main><section id="snd"></section>
+<div class="r" id="div"></div><div class="r" id="tg"></div><button id="tap">Tap</button><div id="off">Connectant…</div>
+<script>
+const P=__PARAMS__,D=__DIVISIONS__,$=i=>document.getElementById(i),val=P.map(p=>p.def),held={},el={};let ws;
+const send=m=>{if(ws&&ws.readyState==1)ws.send(m)};
+const toN=(i,v)=>{const p=P[i];return p.kind==2?Math.log(v/p.min)/Math.log(p.max/p.min):(v-p.min)/(p.max-p.min)};
+const toV=(i,n)=>{const p=P[i];n=Math.min(1,Math.max(0,n));return p.kind==2?p.min*Math.pow(p.max/p.min,n):p.min+n*(p.max-p.min)};
+const txt=(i,v)=>{const k=P[i].kind;return k==0?Math.round(v)+' %':k==2?(v>=1000?(v/1000).toFixed(1)+' kHz':Math.round(v)+' Hz'):k==3?(v>0?'+':'')+v.toFixed(1)+' dB':Math.round(v)+' ms'};
+function show(i,v){val[i]=v;const e=el[i];if(e)e(v)}
+function fader(box,i,vert){box.innerHTML='<i></i><b></b><span></span><em></em>';const[f,c,n,t]=box.children;n.textContent=P[i].name;
+ el[i]=v=>{const p=toN(i,v)*100+'%';if(vert){f.style.height=p;c.style.bottom=p}else f.style.width=p;t.textContent=txt(i,v)};
+ let id=null,s,n0;const pos=e=>vert?-e.clientY/box.clientHeight:e.clientX/box.clientWidth;
+ box.onpointerdown=e=>{if(id!==null)return;id=e.pointerId;box.setPointerCapture(id);s=pos(e);n0=toN(i,val[i]);held[i]=1;send('b '+i)};
+ box.onpointermove=e=>{if(e.pointerId!==id)return;const v=toV(i,n0+(pos(e)-s)*1.08);show(i,v);send('s '+i+' '+v.toFixed(3))};
+ box.onpointerup=box.onpointercancel=e=>{if(e.pointerId!==id)return;id=null;delete held[i];send('e '+i)};show(i,val[i])}
+fader($('f0'),0,1);fader($('f1'),1,1);
+for(const i of[3,4,8,5,6,7]){const d=document.createElement('div');d.className='f';$('snd').append(d);fader(d,i,0)}
+const tap=(i,v)=>{show(i,v);send('b '+i);send('s '+i+' '+v);send('e '+i)};
+D.forEach((n,k)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>tap(2,k);$('div').append(b)});
+el[2]=v=>[...$('div').children].forEach((b,k)=>b.classList.toggle('on',k==Math.round(v)));
+const sw=(b,i)=>{b.onclick=()=>tap(i,val[i]>.5?0:1);el[i]=v=>b.classList.toggle('on',v>.5);el[i](val[i])};
+for(const i of[12,9,11]){const b=document.createElement('button');b.textContent=P[i].name;$('tg').append(b);sw(b,i)}
+el[10]=v=>$('auto').classList.toggle('on',v<.5);el[10](0);$('auto').onclick=()=>send('a 0 '+(val[10]>.5?1:0));
+let lt=-1e9;$('tap').onpointerdown=e=>{const d=e.timeStamp-lt;lt=e.timeStamp;send('t 0 '+(d>2000?0:d.toFixed(1)));$('tap').classList.add('on');setTimeout(()=>$('tap').classList.remove('on'),90)};
+el[2](val[2]);
+$('more').onclick=()=>$('more').classList.toggle('on',document.body.classList.toggle('snd'));
+// Visual click: runs on the phone's own clock, nudged by the plugin, so wifi jitter does not show.
+let ph=0,dl=.5,pt=0,lp=-1,live=0;
+function beat(s){live=s.bpm>0&&s.ph!==lp;lp=s.ph;dl=s.dl;let e=s.ph-ph;e-=Math.round(e);ph+=Math.abs(e)>.15?e:e*.1}
+(function draw(t){ph+=(t-pt)/1000/dl;pt=t;ph-=Math.floor(ph);const g=live?Math.exp(-4*ph):0;const d=$('dot').style;d.opacity=.12+.88*g;d.transform='scale('+(.7+.3*g)+')';requestAnimationFrame(draw)})(0);
+function go(){document.body.classList.add('off');ws=new WebSocket('ws://'+location.host+location.pathname+'/ws');let t;
+ const alive=()=>{clearTimeout(t);t=setTimeout(()=>ws.close(),4000)};alive();
+ ws.onopen=()=>document.body.classList.remove('off');
+ ws.onmessage=m=>{alive();const s=JSON.parse(m.data);s.p.forEach((v,i)=>{if(!held[i])show(i,v)});
+  beat(s);$('bpm').textContent=s.bpm?s.bpm.toFixed(1):'--';$('st').textContent=s.st;$('st').classList.toggle('on',s.on)};
+ ws.onclose=()=>{clearTimeout(t);document.body.classList.add('off');setTimeout(go,700)}}
+go();document.addEventListener('gesturestart',e=>e.preventDefault());
+</script></body></html>
