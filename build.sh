@@ -20,6 +20,6 @@ clang++ -std=c++17 -O2 -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=
   -framework AVFoundation -framework AudioToolbox -framework CoreAudio -framework Cocoa -framework UniformTypeIdentifiers
 cat > "$app/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict><key>CFBundleExecutable</key><string>JotaDelay</string><key>CFBundleIdentifier</key><string>com.josepbernad.jotadelay.app</string><key>CFBundleName</key><string>Jota Delay</string><key>CFBundlePackageType</key><string>APPL</string><key>NSAudioCaptureUsageDescription</key><string>Per posar el delay a tot el que sona al Mac.</string><key>NSHighResolutionCapable</key><true/><key>LSMinimumSystemVersion</key><string>11.0</string></dict></plist>
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>JotaDelay</string><key>CFBundleIdentifier</key><string>com.josepbernad.jotadelay.app</string><key>CFBundleName</key><string>Jota Delay</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.2.0</string><key>CFBundleVersion</key><string>0.2.0</string><key>NSAudioCaptureUsageDescription</key><string>Per posar el delay a tot el que sona al Mac.</string><key>NSHighResolutionCapable</key><true/><key>LSMinimumSystemVersion</key><string>11.0</string></dict></plist>
 P
 codesign --force --sign - "$app" 2>/dev/null

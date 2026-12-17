@@ -20,29 +20,38 @@ main{flex:1;display:flex;gap:12px;min-height:0}
 #f0{flex:2}#f1{flex:1}#f1 i{background:#5d5670}#f1 em{top:36px;right:auto;left:14px}
 .r{display:flex;gap:6px}.r button{flex:1;padding:0}
 #snd{display:none;flex:1;flex-direction:column;gap:10px}
-#snd .f{flex:1}#snd .f i{top:0;right:auto;background:#5d5670}#snd .f span,#snd .f em,#f1 span,#f1 em{mix-blend-mode:normal}#snd .f b{display:none}
-body.snd main{display:none}body.snd #snd{display:flex}
+#snd .f{flex:none;height:42px}#snd .f i{top:0;right:auto;background:#5d5670}#snd .f span,#snd .f em,#f1 span,#f1 em{mix-blend-mode:normal}#snd .f b{display:none}
+#snd .f span,#snd .f em{top:12px}#snd .f.dis{opacity:.3;pointer-events:none}
+body.snd main,body.snd #div,body.snd #tg{display:none}body.snd #snd{display:flex}
+#eq{flex:1;min-height:140px;position:relative;background:#211f27;border-radius:16px;overflow:hidden;touch-action:none}
+#eq canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+#bands button,#types button{padding:0;min-height:42px;font-weight:700}#bands button.sel{box-shadow:inset 0 0 0 2px #eeeae2}
+#types svg{width:30px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;display:block;margin:auto}
+#bx button{min-height:42px}button.dis{opacity:.35}
 #tap{min-height:68px;font-size:20px}#tap.on{background:#eeeae2}
 #off{display:none;position:fixed;inset:0;background:#1b1a20ee;align-items:center;justify-content:center;font-size:20px}body.off #off{display:flex}
 </style></head><body>
 <header><div id="bpm">--</div><i id="dot"></i><div id="st"></div><button id="auto">Auto</button><button id="more">So</button></header>
-<main><div class="f" id="f0"></div><div class="f" id="f1"></div></main><section id="snd"></section>
+<main><div class="f" id="f0"></div><div class="f" id="f1"></div></main>
+<section id="snd"><div id="eq"><canvas id="cv"></canvas></div><div class="r" id="bands"></div><div class="r" id="types"></div>
+<div class="f" id="bf0"></div><div class="f" id="bf1"></div><div class="f" id="bf2"></div><div class="r" id="bx"><button id="slope"></button><button id="bon"></button></div><div class="f" id="pre"></div></section>
 <div class="r" id="div"></div><div class="r" id="tg"></div><button id="tap">Tap</button><div id="off">Connectant…</div>
 <script>
-const P=__PARAMS__,D=__DIVISIONS__,$=i=>document.getElementById(i),val=P.map(p=>p.def),held={},el={};let ws;
+const P=__PARAMS__,D=__DIVISIONS__,$=i=>document.getElementById(i),val=P.map(p=>p.def),held={},el={},B=P.findIndex(p=>p.name=='Banda 1 activa');let ws,dirty=1;
 const send=m=>{if(ws&&ws.readyState==1)ws.send(m)};
-const toN=(i,v)=>{const p=P[i];return p.kind==2?Math.log(v/p.min)/Math.log(p.max/p.min):(v-p.min)/(p.max-p.min)};
-const toV=(i,n)=>{const p=P[i];n=Math.min(1,Math.max(0,n));return p.kind==2?p.min*Math.pow(p.max/p.min,n):p.min+n*(p.max-p.min)};
-const txt=(i,v)=>{const k=P[i].kind;return k==0?Math.round(v)+' %':k==2?(v>=1000?(v/1000).toFixed(1)+' kHz':Math.round(v)+' Hz'):k==3?(v>0?'+':'')+v.toFixed(1)+' dB':Math.round(v)+' ms'};
-function show(i,v){val[i]=v;const e=el[i];if(e)e(v)}
-function fader(box,i,vert){box.innerHTML='<i></i><b></b><span></span><em></em>';const[f,c,n,t]=box.children;n.textContent=P[i].name;
+const lg=i=>P[i].kind==2||P[i].kind==7;
+const toN=(i,v)=>{const p=P[i];return lg(i)?Math.log(v/p.min)/Math.log(p.max/p.min):(v-p.min)/(p.max-p.min)};
+const toV=(i,n)=>{const p=P[i];n=Math.min(1,Math.max(0,n));return lg(i)?p.min*Math.pow(p.max/p.min,n):p.min+n*(p.max-p.min)};
+const txt=(i,v)=>{const k=P[i].kind;return k==0?Math.round(v)+' %':k==2?(v>=1000?(v/1000).toFixed(1)+' kHz':Math.round(v)+' Hz'):k==3?(v>0?'+':'')+v.toFixed(1)+' dB':k==7?v.toFixed(2):Math.round(v)+' ms'};
+function show(i,v){val[i]=v;const e=el[i];if(e)e(v);if(i>=B)dirty=1}
+function fader(box,i,vert,label){box.innerHTML='<i></i><b></b><span></span><em></em>';const[f,c,n,t]=box.children;n.textContent=label||P[i].name;
  el[i]=v=>{const p=toN(i,v)*100+'%';if(vert){f.style.height=p;c.style.bottom=p}else f.style.width=p;t.textContent=txt(i,v)};
  let id=null,s,n0;const pos=e=>vert?-e.clientY/box.clientHeight:e.clientX/box.clientWidth;
  box.onpointerdown=e=>{if(id!==null)return;id=e.pointerId;box.setPointerCapture(id);s=pos(e);n0=toN(i,val[i]);held[i]=1;send('b '+i)};
  box.onpointermove=e=>{if(e.pointerId!==id)return;const v=toV(i,n0+(pos(e)-s)*1.08);show(i,v);send('s '+i+' '+v.toFixed(3))};
  box.onpointerup=box.onpointercancel=e=>{if(e.pointerId!==id)return;id=null;delete held[i];send('e '+i)};show(i,val[i])}
 fader($('f0'),0,1);fader($('f1'),1,1);
-for(const i of[3,4,8,5,6,7]){const d=document.createElement('div');d.className='f';$('snd').append(d);fader(d,i,0)}
+fader($('pre'),8,0);
 const tap=(i,v)=>{show(i,v);send('b '+i);send('s '+i+' '+v);send('e '+i)};
 D.forEach((n,k)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>tap(2,k);$('div').append(b)});
 el[2]=v=>[...$('div').children].forEach((b,k)=>b.classList.toggle('on',k==Math.round(v)));
@@ -51,16 +60,77 @@ for(const i of[12,9,11]){const b=document.createElement('button');b.textContent=
 el[10]=v=>$('auto').classList.toggle('on',v<.5);el[10](0);$('auto').onclick=()=>send('a 0 '+(val[10]>.5?1:0));
 let lt=-1e9;$('tap').onpointerdown=e=>{const d=e.timeStamp-lt;lt=e.timeStamp;send('t 0 '+(d>2000?0:d.toFixed(1)));$('tap').classList.add('on');setTimeout(()=>$('tap').classList.remove('on'),90)};
 el[2](val[2]);
-$('more').onclick=()=>$('more').classList.toggle('on',document.body.classList.toggle('snd'));
+$('more').onclick=()=>{$('more').classList.toggle('on',document.body.classList.toggle('snd'));dirty=1};addEventListener('resize',()=>dirty=1);
+// EQ: the same band formulas as the plugin (Engine.h), drawn as a curve with points to drag.
+const NB=6,COL=['#e8735a','#f2c14e','#8fd16a','#4fc3c9','#7a9cf5','#c58af0'],bp=(b,f)=>B+b*6+f,hasGain=t=>t<=2,isCut=t=>t==3||t==4;
+let sel=0,sr=48000;
+function coef(kind,f,g,q){const o=2*Math.PI*Math.min(f,sr*.45)/sr,c=Math.cos(o),al=Math.sin(o)/(2*q),A=Math.pow(10,g/40);let b,a;
+ if(kind=='lp'){b=[(1-c)/2,1-c,(1-c)/2];a=[1+al,-2*c,1-al]}
+ else if(kind=='hp'){b=[(1+c)/2,-(1+c),(1+c)/2];a=[1+al,-2*c,1-al]}
+ else if(kind=='peak'){b=[1+al*A,-2*c,1-al*A];a=[1+al/A,-2*c,1-al/A]}
+ else if(kind=='notch'){b=[1,-2*c,1];a=[1+al,-2*c,1-al]}
+ else{const h=kind=='hs',s=2*Math.sqrt(A)*al,k=h?-c:c,sg=h?-1:1;
+  b=[A*((A+1)-(A-1)*k+s),sg*2*A*((A-1)-(A+1)*k),A*((A+1)-(A-1)*k-s)];a=[(A+1)+(A-1)*k+s,sg*-2*((A-1)+(A+1)*k),(A+1)+(A-1)*k-s]}
+ return[b[0]/a[0],b[1]/a[0],b[2]/a[0],a[1]/a[0],a[2]/a[0]]}
+const BW=[[Math.SQRT1_2],[.5412,1.3066],[.5098,.6013,.9,2.5629]];
+function design(t,sl,f,g,q){q=Math.min(18,Math.max(.1,q));
+ if(t==0)return[coef('peak',f,g,q)];if(t==1||t==2)return[coef(t==1?'ls':'hs',f,g,Math.min(q,4))];if(t==5)return[coef('notch',f,0,q)];
+ const n=BW[sl].length;return BW[sl].map((bq,i)=>coef(t==3?'hp':'lp',f,0,bq*(i==n-1?q/Math.SQRT1_2:1)))}
+function mag(cs,f){const o=2*Math.PI*Math.min(f,sr*.499)/sr,c1=Math.cos(o),s1=Math.sin(o),c2=Math.cos(2*o),s2=Math.sin(2*o);let m=1;
+ for(const[b0,b1,b2,a1,a2]of cs){const nr=b0+b1*c1+b2*c2,ni=b1*s1+b2*s2,dr=1+a1*c1+a2*c2,di=a1*s1+a2*s2;m*=Math.sqrt((nr*nr+ni*ni)/(dr*dr+di*di))}return m}
+const band=b=>({on:val[bp(b,0)]>.5,t:Math.round(val[bp(b,1)]),f:val[bp(b,2)],g:val[bp(b,3)],q:val[bp(b,4)],sl:Math.round(val[bp(b,5)])});
+const cv=$('cv'),cx=cv.getContext('2d');let W=0,H=0;
+const xOf=f=>Math.log(f/20)/Math.log(1000)*W,fAt=x=>20*Math.pow(1000,x/W),yOf=d=>H/2-d/20*H/2,dAt=y=>(H/2-y)/(H/2)*20;
+const node=b=>{const s=band(b);return[xOf(s.f),yOf(hasGain(s.t)?s.g:0)]};
+function curve(bs){const cs=bs.map(b=>{const s=band(b);return design(s.t,s.sl,s.f,s.g,s.q)}).flat(),pts=[];
+ for(let x=0;x<=W;x+=2)pts.push([x,Math.max(-4,Math.min(H+4,yOf(20*Math.log10(Math.max(1e-9,mag(cs,fAt(x)))))))]);return pts}
+function path(pts,close,skipFlat){cx.beginPath();let pen=0;const z=yOf(0),flat=k=>k<0||k>=pts.length||Math.abs(pts[k][1]-z)<.2;
+ pts.forEach(([x,y],k)=>{if(skipFlat&&flat(k-1)&&flat(k)&&flat(k+1))pen=0;else if(pen)cx.lineTo(x,y);else{cx.moveTo(x,y);pen=1}});if(close){cx.lineTo(W,yOf(0));cx.lineTo(0,yOf(0));cx.closePath()}}
+function drawEq(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;
+ if(cv.width!=Math.round(W*d)||cv.height!=Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
+ cx.setTransform(d,0,0,d,0,0);cx.clearRect(0,0,W,H);cx.font='10px -apple-system,system-ui';cx.fillStyle='#a7a2b0';
+ for(const f of[50,100,200,500,1000,2000,5000,10000])cx.fillText(f>=1000?f/1000+'k':f,xOf(f)+3,H-6);
+ for(let g=-18;g<=18;g+=6){cx.fillStyle=g?'#34313d':'#4a4655';cx.fillRect(0,Math.round(yOf(g)),W,1)}
+ cx.fillStyle='#34313d';for(const f of[50,100,200,500,1000,2000,5000,10000])cx.fillRect(Math.round(xOf(f)),0,1,H-18);
+ const on=[...Array(NB).keys()].filter(b=>band(b).on);
+ for(const b of on){const p=curve([b]);if(b==sel){path(p,1);cx.fillStyle=COL[b]+'33';cx.fill()}path(p,0,1);cx.strokeStyle=COL[b]+(b==sel?'ee':'77');cx.lineWidth=1.2;cx.stroke()}
+ const all=curve(on);path(all,1);cx.fillStyle='#eeeae20d';cx.fill();path(all);cx.strokeStyle='#eeeae2';cx.lineWidth=2.4;cx.stroke();
+ for(const b of[...on.filter(b=>b!=sel),...on.filter(b=>b==sel)]){const[x,y]=node(b);
+  if(b==sel){cx.beginPath();cx.arc(x,y,14,0,7);cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke()}
+  cx.beginPath();cx.arc(x,y,10,0,7);cx.fillStyle=COL[b];cx.fill();cx.fillStyle='#1b1a20';cx.font='bold 12px -apple-system,system-ui';cx.textAlign='center';cx.fillText(b+1,x,y+4);cx.textAlign='left'}}
+const bf=[$('bf0'),$('bf1'),$('bf2')],bfLabel=['Freqüència','Guany','Q'];
+function bindBand(){bf.forEach((box,k)=>{for(let b=0;b<NB;b++)delete el[bp(b,2+k)];fader(box,bp(sel,2+k),0,bfLabel[k])});dirty=1}
+const set=(i,v)=>{v=Math.min(P[i].max,Math.max(P[i].min,v));show(i,v);send('s '+i+' '+v.toFixed(3))};
+for(let b=0;b<NB;b++){const e=document.createElement('button');e.textContent=b+1;e.onclick=()=>{if(sel==b)tap(bp(b,0),val[bp(b,0)]>.5?0:1);else{sel=b;bindBand()}};$('bands').append(e)}
+for(let t=0;t<6;t++){const e=document.createElement('button'),cs=design(t,1,632,12,t==5?2:1);let d='';
+ for(let i=0;i<=24;i++){const db=Math.max(-16,Math.min(16,20*Math.log10(Math.max(1e-6,mag(cs,20*Math.pow(1000,i/24))))));d+=(i?'L':'M')+(i*30/24).toFixed(1)+' '+(9-db/16*8).toFixed(1)}
+ e.innerHTML='<svg viewBox="0 0 30 18"><path d="'+d+'"/></svg>';e.onclick=()=>{tap(bp(sel,1),t);if(val[bp(sel,0)]<.5)tap(bp(sel,0),1)};$('types').append(e)}
+$('slope').onclick=()=>{if(isCut(band(sel).t))tap(bp(sel,5),(band(sel).sl+1)%3)};$('bon').onclick=()=>tap(bp(sel,0),val[bp(sel,0)]>.5?0:1);
+function paintBand(){const s=band(sel);[...$('bands').children].forEach((e,b)=>{const o=band(b).on;e.style.background=o?COL[b]:'';e.style.color=o?'#1b1a20':COL[b];e.classList.toggle('sel',b==sel)});
+ [...$('types').children].forEach((e,t)=>{const c=t==s.t;e.style.background=c?(s.on?COL[sel]:'#8d86a0'):'';e.style.color=c?'#1b1a20':''});
+ $('slope').textContent=(12<<s.sl)+' dB/oct';$('slope').classList.toggle('dis',!isCut(s.t));$('bon').textContent=s.on?'Activa':'Apagada';$('bon').classList.toggle('on',s.on);
+ bf[1].classList.toggle('dis',!hasGain(s.t));bf.forEach(x=>x.firstChild.style.background=COL[sel]+(s.on?'aa':'44'))}
+// Drag a point: frequency and gain. Double tap a point: off. Double tap empty space: a new bell there.
+let drag=null,lastTap={t:0,b:-2};
+cv.onpointerdown=e=>{if(drag)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let hit=-1,near=30;
+ for(let b=0;b<NB;b++){if(!band(b).on)continue;const[nx,ny]=node(b),d=Math.hypot(nx-x,ny-y);if(d<near||(d<=near&&b==sel)){near=d;hit=b}}
+ const dbl=e.timeStamp-lastTap.t<350&&lastTap.b==hit;lastTap={t:e.timeStamp,b:hit};
+ if(hit<0){if(dbl){const b=[...Array(NB).keys()].find(b=>!band(b).on);if(b!==undefined){tap(bp(b,1),0);tap(bp(b,2),Math.min(20000,Math.max(20,fAt(x))));tap(bp(b,3),Math.min(18,Math.max(-18,dAt(y))));tap(bp(b,4),1);tap(bp(b,0),1);sel=b;bindBand()}}return}
+ if(hit!=sel){sel=hit;bindBand()}if(dbl){tap(bp(hit,0),0);return}
+ const s=band(hit);drag={id:e.pointerId,b:hit,x,y,x0:xOf(s.f),y0:yOf(s.g),g:hasGain(s.t)};cv.setPointerCapture(e.pointerId);send('b '+bp(hit,2));if(drag.g)send('b '+bp(hit,3))};
+cv.onpointermove=e=>{if(!drag||e.pointerId!=drag.id)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+ set(bp(drag.b,2),fAt(drag.x0+x-drag.x));if(drag.g)set(bp(drag.b,3),dAt(drag.y0+y-drag.y))};
+cv.onpointerup=cv.onpointercancel=e=>{if(!drag||e.pointerId!=drag.id)return;send('e '+bp(drag.b,2));if(drag.g)send('e '+bp(drag.b,3));drag=null};
+bindBand();
 // Visual click: runs on the phone's own clock, nudged by the plugin, so wifi jitter does not show.
 let ph=0,dl=.5,pt=0,lp=-1,live=0;
 function beat(s){live=s.bpm>0&&s.ph!==lp;lp=s.ph;dl=s.dl;let e=s.ph-ph;e-=Math.round(e);ph+=Math.abs(e)>.15?e:e*.1}
-(function draw(t){ph+=(t-pt)/1000/dl;pt=t;ph-=Math.floor(ph);const g=live?Math.exp(-4*ph):0;const d=$('dot').style;d.opacity=.12+.88*g;d.transform='scale('+(.7+.3*g)+')';requestAnimationFrame(draw)})(0);
+(function draw(t){ph+=(t-pt)/1000/dl;pt=t;ph-=Math.floor(ph);const g=live?Math.exp(-4*ph):0;const d=$('dot').style;d.opacity=.12+.88*g;d.transform='scale('+(.7+.3*g)+')';if(dirty&&document.body.classList.contains('snd')){dirty=0;drawEq();paintBand()}requestAnimationFrame(draw)})(0);
 function go(){document.body.classList.add('off');ws=new WebSocket('ws://'+location.host+location.pathname+'/ws');let t;
  const alive=()=>{clearTimeout(t);t=setTimeout(()=>ws.close(),4000)};alive();
  ws.onopen=()=>document.body.classList.remove('off');
  ws.onmessage=m=>{alive();const s=JSON.parse(m.data);s.p.forEach((v,i)=>{if(!held[i])show(i,v)});
-  beat(s);$('bpm').textContent=s.bpm?s.bpm.toFixed(1):'--';$('st').textContent=s.st;$('st').classList.toggle('on',s.on)};
+  if(s.sr)sr=s.sr;beat(s);$('bpm').textContent=s.bpm?s.bpm.toFixed(1):'--';$('st').textContent=s.st;$('st').classList.toggle('on',s.on)};
  ws.onclose=()=>{clearTimeout(t);document.body.classList.add('off');setTimeout(go,700)}}
 go();document.addEventListener('gesturestart',e=>e.preventDefault());
 </script></body></html>

@@ -20,25 +20,68 @@ struct Biquad {
         b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = A1 / A0; a2 = A2 / A0;
     }
     static double w(double f, double sr) { return 2 * M_PI * std::min(f, sr * 0.45) / sr; }
-    void lowpass(double f, double sr) {
-        double o = w(f, sr), c = cos(o), al = sin(o) / (2 * M_SQRT1_2);
+    void lowpass(double f, double sr, double q = M_SQRT1_2) {
+        double o = w(f, sr), c = cos(o), al = sin(o) / (2 * q);
         set((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al);
     }
-    void highpass(double f, double sr) {
-        double o = w(f, sr), c = cos(o), al = sin(o) / (2 * M_SQRT1_2);
+    void highpass(double f, double sr, double q = M_SQRT1_2) {
+        double o = w(f, sr), c = cos(o), al = sin(o) / (2 * q);
         set((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
     }
     void peak(double f, double db, double q, double sr) {
         double A = pow(10, db / 40), o = w(f, sr), c = cos(o), al = sin(o) / (2 * q);
         set(1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A);
     }
-    void shelf(double f, double db, bool high, double sr) {
-        double A = pow(10, db / 40), o = w(f, sr), al = sin(o) / 2 * M_SQRT2, s = 2 * sqrt(A) * al;
+    void shelf(double f, double db, bool high, double sr, double q = M_SQRT1_2) {
+        double A = pow(10, db / 40), o = w(f, sr), al = sin(o) / (2 * q), s = 2 * sqrt(A) * al;
         double c = high ? -cos(o) : cos(o), sg = high ? -1 : 1;
         set(A * ((A + 1) - (A - 1) * c + s), sg * 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - s),
             (A + 1) + (A - 1) * c + s, sg * -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - s);
     }
+    // Notch mixed with the dry signal: depth 1 is a full notch, 0 lets everything through.
+    void notch(double f, double q, double depth, double sr) {
+        double o = w(f, sr), c = cos(o), al = sin(o) / (2 * q), a0 = 1 + al, a2 = 1 - al;
+        set(a0 + (1 - a0) * depth, -2 * c, a2 + (1 - a2) * depth, a0, -2 * c, a2);
+    }
+    void copyCoefficients(const Biquad& o) { b0 = o.b0; b1 = o.b1; b2 = o.b2; a1 = o.a1; a2 = o.a2; }
+    // |H| at the angle whose cos and sin are given, and those of twice that angle.
+    double magnitude(double c1, double s1, double c2, double s2) const {
+        double nr = b0 + b1 * c1 + b2 * c2, ni = b1 * s1 + b2 * s2, dr = 1 + a1 * c1 + a2 * c2, di = a1 * s1 + a2 * s2;
+        return sqrt((nr * nr + ni * ni) / std::max(1e-30, dr * dr + di * di));
+    }
+    double magnitudeAt(double f, double sr) const { double o = 2 * M_PI * f / sr; return magnitude(cos(o), sin(o), cos(2 * o), sin(2 * o)); }
 };
+
+// One EQ band as the filters see it. amount fades a band in and out (0 off, 1 on) without clicks.
+struct BandShape { int type = T_BELL, slope = 0; double freq = 1000, gain = 0, q = 0.71, amount = 1; };
+
+// Writes the biquads of one band and returns how many (0: the band changes nothing).
+// The plugin window and the phone page draw the curve from these same formulas.
+inline int designBand(const BandShape& b, double sr, Biquad* out) {
+    if (b.amount <= 0) return 0;
+    const double q = std::clamp(b.q, 0.1, 18.0), g = b.gain * b.amount;
+    switch (b.type) {
+        case T_BELL: if (fabs(g) < 1e-3) return 0; out[0].peak(b.freq, g, q, sr); return 1;
+        case T_LOW_SHELF: case T_HIGH_SHELF:
+            if (fabs(g) < 1e-3) return 0;
+            out[0].shelf(b.freq, g, b.type == T_HIGH_SHELF, sr, std::min(q, 4.0)); return 1;
+        case T_NOTCH: out[0].notch(b.freq, q, b.amount, sr); return 1;
+        case T_LOW_CUT: case T_HIGH_CUT: {
+            // Butterworth stages; Q sets the resonance of the sharpest one, like an analog cut.
+            static const double kButter[kSlopes][4] = {{M_SQRT1_2}, {0.5412, 1.3066}, {0.5098, 0.6013, 0.9000, 2.5629}};
+            const int s = std::clamp(b.slope, 0, kSlopes - 1), n = 1 << s;
+            const bool low = b.type == T_LOW_CUT;
+            // Off moves the corner out of the audible range before the band goes away.
+            const double edge = low ? 10 : 30000, f = exp(log(edge) + (log(b.freq) - log(edge)) * b.amount);
+            for (int i = 0; i < n; i++) {
+                double qi = kButter[s][i] * (i == n - 1 ? q / M_SQRT1_2 : 1);
+                if (low) out[i].highpass(f, sr, qi); else out[i].lowpass(f, sr, qi);
+            }
+            return n;
+        }
+    }
+    return 0;
+}
 
 // Follows the beat of whatever is playing. Onsets (mostly the low end, so the kick leads)
 // feed two running autocorrelations: a slow one that decides which tempo it is, and a fast
@@ -223,6 +266,10 @@ public:
     std::atomic<float> echoSeconds{0.5f};     // delay time, for display
     std::atomic<float> pulse{0};              // 0 at every echo, rising to 1 just before the next
     std::atomic<bool> following{false}, tapped{false};
+    // Last kScope samples of the music coming in [0] and of the echoes going out [1], for the analyzer.
+    static constexpr int kScope = 8192;
+    std::atomic<float> scope[2][kScope];
+    std::atomic<uint32_t> scopeAt{0};
 
     Engine() { for (int i = 0; i < P_COUNT; i++) params[i] = kParams[i].def; }
 
@@ -233,15 +280,23 @@ public:
         preSize = 1; while (preSize < sr * 0.3) preSize <<= 1;
         for (auto& b : pre) b.assign(preSize, 0.f);
         tracker.prepare(sr);
+        grid.clear();
+        for (int i = 0; i < 160; i++) {
+            double o = 2 * M_PI * 15 * pow(22000 / 15., i / 159.) / sr;
+            if (o >= M_PI) break;
+            grid.insert(grid.end(), {cos(o), sin(o), cos(2 * o), sin(2 * o)});
+        }
         reset();
     }
     void reset() {
         for (auto& b : buf) std::fill(b.begin(), b.end(), 0.f);
         for (auto& b : pre) std::fill(b.begin(), b.end(), 0.f);
-        for (auto& c : ch) for (Biquad* q : {&c.hp, &c.lp, &c.low, &c.mid, &c.high}) q->reset();
+        for (auto& c : ch) for (auto& band : c.eq) for (Biquad& q : band) q.reset();
+        for (auto& v : scope) for (auto& x : v) x.store(0, std::memory_order_relaxed);
+        std::fill(stages, stages + kBands, 0);
+        fresh = true; loopLimit = 0.97;
         tracker.reset();
         w = 0; fade = 1; delay = oldDelay = 0; gain = -1;
-        for (float& v : lastCoef) v = -1e9f;
         heldBpm = 0;
     }
 
@@ -286,19 +341,22 @@ public:
                 el = a + (el - a) * g; er = b + (er - b) * g;
                 fade = std::min(1.0, fade + 1 / (0.04 * sr));
             }
-            el = ch[0].lp.tick(ch[0].hp.tick(el));
-            er = ch[1].lp.tick(ch[1].hp.tick(er));
+            el = equalize(ch[0], el);
+            er = equalize(ch[1], er);
+            const double loop = std::min(fb, loopLimit);
 
             // Ping-pong: everything enters on the left and each repeat swaps sides.
             double mono = 0.5 * (xl + xr);
             double il = xl + (mono - xl) * pingMix, ir = xr * (1 - pingMix);
             double bl = el + (er - el) * pingMix, br = er + (el - er) * pingMix;
-            buf[0][w & (size - 1)] = (float)(il + soft(bl * fb));
-            buf[1][w & (size - 1)] = (float)(ir + soft(br * fb));
+            buf[0][w & (size - 1)] = (float)(il + soft(bl * loop));
+            buf[1][w & (size - 1)] = (float)(ir + soft(br * loop));
             w++;
 
-            double ol = ch[0].high.tick(ch[0].mid.tick(ch[0].low.tick(el))) * level;
-            double orr = ch[1].high.tick(ch[1].mid.tick(ch[1].low.tick(er))) * level;
+            double ol = el * level, orr = er * level;
+            scope[0][scopeNext & (kScope - 1)].store((float)(0.5 * (l + r)), std::memory_order_relaxed);
+            scope[1][scopeNext & (kScope - 1)].store((float)(0.5 * (ol + orr)), std::memory_order_relaxed);
+            scopeNext++;
             peakIn = std::max(peakIn, (float)std::max(fabs(l), fabs(r)));
             peakOut = std::max(peakOut, (float)std::max(fabs(ol), fabs(orr)));
             ol += l * dryMix; orr += r * dryMix;
@@ -308,18 +366,25 @@ public:
         const float decay = (float)exp(-frames / (0.25 * sr));
         meterIn = std::max(peakIn, meterIn * decay);
         meterOut = std::max(peakOut, meterOut * decay);
+        scopeAt.store(scopeNext, std::memory_order_release);
     }
 
     double currentDelaySeconds() const { return delay / sr; }
+    double sampleRate() const { return sr; }
 
 private:
-    struct Channel { Biquad hp, lp, low, mid, high; } ch[2];
+    struct Channel { Biquad eq[kBands][4]; } ch[2];
+    BandShape shape[kBands];
+    int stages[kBands] = {};
+    bool fresh = true;
+    double loopLimit = 0.97;
+    uint32_t scopeNext = 0;
+    std::vector<double> grid;          // cos and sin of w and 2w at log-spaced frequencies
     TempoTracker tracker;
     std::vector<float> buf[2], pre[2];
     double sr = 48000, delay = 0, oldDelay = 0, goal = 0, fade = 1, gain = -1, fb = 0, heldBpm = 0;
     double tailMix = 0, dryMix = 0, pingMix = 0, preNow = 0;
     size_t size = 0, preSize = 0, w = 0;
-    float lastCoef[5];
 
     static double soft(double x) { // transparent below 0.8, never above 1.2
         double a = fabs(x);
@@ -356,23 +421,53 @@ private:
         double d = goal - delay;
         if (fade >= 1 && fabs(d) < 0.012 * sr) delay += std::clamp(d * 0.0002, -0.003, 0.003);
     }
+    inline double equalize(Channel& c, double x) {
+        for (int b = 0; b < kBands; b++) for (int k = 0; k < stages[b]; k++) x = c.eq[b][k].tick(x);
+        return x;
+    }
+    // Moves every band a step toward its parameters (once per block, so knobs never zip),
+    // then rebuilds the filters and the feedback limit if anything moved.
     void updateFilters() {
-        bool changed = false;
-        for (int i = 0; i < 5; i++) {
-            float v = params[P_HIGHPASS + i];
-            if (lastCoef[i] < -1e8f) { lastCoef[i] = v; changed = true; }
-            else if (lastCoef[i] != v) {
-                float next = lastCoef[i] + (v - lastCoef[i]) * 0.3f;
-                lastCoef[i] = fabsf(next - v) < 0.002f * fabsf(v) + 0.001f ? v : next;
-                changed = true;
-            }
+        bool changed = fresh;
+        auto approach = [&](double& v, double to, bool logScale, double close) {
+            if (fresh || v == to) { changed |= v != to; v = to; return; }
+            double next = logScale ? v * pow(to / v, 0.3) : v + (to - v) * 0.3;
+            v = fabs(next - to) < close ? to : next; changed = true;
+        };
+        for (int b = 0; b < kBands; b++) {
+            auto p = [&](int f) { return (double)params[bandParam(b, f)].load(std::memory_order_relaxed); };
+            BandShape& s = shape[b];
+            int type = std::clamp((int)lround(p(F_TYPE)), 0, kBandTypes - 1), slope = std::clamp((int)lround(p(F_SLOPE)), 0, kSlopes - 1);
+            if (type != s.type || slope != s.slope) { s.type = type; s.slope = slope; changed = true; }
+            approach(s.amount, p(F_ON) > 0.5 ? 1 : 0, false, 0.01);
+            approach(s.freq, std::clamp(p(F_FREQ), 20.0, 20000.0), true, 0.002 * s.freq);
+            approach(s.gain, std::clamp(p(F_GAIN), -40.0, 40.0), false, 0.01);
+            approach(s.q, std::clamp(p(F_Q), 0.1, 18.0), true, 0.002 * s.q);
         }
+        fresh = false;
         if (!changed) return;
-        for (auto& c : ch) {
-            c.hp.highpass(lastCoef[0], sr); c.lp.lowpass(lastCoef[1], sr);
-            c.low.shelf(200, lastCoef[2], false, sr);
-            c.mid.peak(1000, lastCoef[3], 0.7, sr);
-            c.high.shelf(4500, lastCoef[4], true, sr);
+        for (int b = 0; b < kBands; b++) {
+            Biquad made[4];
+            int n = designBand(shape[b], sr, made);
+            for (auto& c : ch) for (int k = 0; k < n; k++) {
+                if (k >= stages[b]) c.eq[b][k].reset();
+                c.eq[b][k].copyCoefficients(made[k]);
+            }
+            stages[b] = n;
         }
+        // A boost inside the loop must never make the echoes grow: the loudest frequency of the
+        // curve, times the feedback, stays below 0.97. Only very high feedback is ever held back.
+        auto gainAt = [&](double c1, double s1, double c2, double s2) {
+            double m = 1;
+            for (int b = 0; b < kBands; b++) for (int k = 0; k < stages[b]; k++) m *= ch[0].eq[b][k].magnitude(c1, s1, c2, s2);
+            return m;
+        };
+        double most = 1;
+        for (size_t i = 0; i + 3 < grid.size(); i += 4) most = std::max(most, gainAt(grid[i], grid[i + 1], grid[i + 2], grid[i + 3]));
+        for (auto& s : shape) {
+            double o = 2 * M_PI * std::min(s.freq, sr * 0.45) / sr;
+            most = std::max(most, gainAt(cos(o), sin(o), cos(2 * o), sin(2 * o)));
+        }
+        loopLimit = 0.97 / most;
     }
 };

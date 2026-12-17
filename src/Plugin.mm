@@ -13,6 +13,9 @@
 extern "C" const char* const kDJDelayViewFactory;
 
 namespace {
+// Parameters hosts see: every one except the ones the band EQ replaced.
+int visibleCount() { int n = 0; for (auto& p : kParams) n += p.kind != K_LEGACY; return n; }
+
 struct Listener { AudioUnitPropertyID id; AudioUnitPropertyListenerProc proc; void* ref; };
 struct Notify { AURenderCallback proc; void* ref; };
 
@@ -68,7 +71,7 @@ CFDictionaryRef copyState(Unit* u) {
     for (auto& p : u->plug.engine.params) [values addObject:@(p.load())];
     NSDictionary* d = @{@kAUPresetVersionKey: @0, @kAUPresetTypeKey: @(DJD_TYPE), @kAUPresetSubtypeKey: @(DJD_SUBTYPE),
                         @kAUPresetManufacturerKey: @(DJD_MAKER), @kAUPresetNameKey: (__bridge NSString*)u->preset.presetName,
-                        @kAUPresetDataKey: [NSData data], @"params": values, @"token": @(u->plug.server.token.c_str())};
+                        @kAUPresetDataKey: [NSData data], @"params": values, @"eq": @1, @"token": @(u->plug.server.token.c_str())};
     return (CFDictionaryRef)CFBridgingRetain(d);
 }
 OSStatus restoreState(Unit* u, CFTypeRef ref) {
@@ -81,6 +84,20 @@ OSStatus restoreState(Unit* u, CFTypeRef ref) {
             float v = [values[i] floatValue];
             if (std::isfinite(v)) u->plug.engine.params[i] = std::clamp(v, kParams[i].min, kParams[i].max);
         }
+    // Sessions from before the band EQ: rebuild their filters and tone controls as bands.
+    if ([values isKindOfClass:NSArray.class] && values.count > P_OLD_EQ_HIGH && !d[@"eq"]) {
+        auto& p = u->plug.engine.params;
+        auto band = [&](int b, bool on, int type, float freq, float gain) {
+            float v[kBandFields] = {on ? 1.f : 0.f, (float)type, freq, gain, 0.71f, 0};
+            for (int f = 0; f < kBandFields; f++) p[bandParam(b, f)] = std::clamp(v[f], kParams[bandParam(b, f)].min, kParams[bandParam(b, f)].max);
+        };
+        band(0, true, T_LOW_CUT, p[P_OLD_HIGHPASS], 0);
+        band(1, fabsf(p[P_OLD_EQ_LOW]) > 0.05f, T_LOW_SHELF, 200, p[P_OLD_EQ_LOW]);
+        band(2, fabsf(p[P_OLD_EQ_MID]) > 0.05f, T_BELL, 1000, p[P_OLD_EQ_MID]);
+        band(3, false, T_BELL, 2000, 0);
+        band(4, fabsf(p[P_OLD_EQ_HIGH]) > 0.05f, T_HIGH_SHELF, 4500, p[P_OLD_EQ_HIGH]);
+        band(5, true, T_HIGH_CUT, p[P_OLD_LOWPASS], 0);
+    }
     // Keep the phone address of the session, but never change it under a running server.
     NSString* token = d[@"token"];
     if ([token isKindOfClass:NSString.class] && !u->plug.server.running()) {
@@ -112,7 +129,7 @@ OSStatus info(Unit* u, AudioUnitPropertyID id, AudioUnitScope scope, AudioUnitEl
                 return kAudioUnitErr_InvalidProperty;
             }
             switch (id) {
-                case kAudioUnitProperty_ParameterList: s = P_COUNT * sizeof(AudioUnitParameterID); break;
+                case kAudioUnitProperty_ParameterList: s = visibleCount() * sizeof(AudioUnitParameterID); break;
                 case kAudioUnitProperty_Latency: case kAudioUnitProperty_TailTime: s = 8; break;
                 case kAudioUnitProperty_SupportedNumChannels: s = 3 * sizeof(AUChannelInfo); break;
                 case kAudioUnitProperty_MaximumFramesPerSlice: case kAudioUnitProperty_BypassEffect: s = 4; w = true; break;
@@ -135,7 +152,8 @@ OSStatus getInfo(void* self, AudioUnitPropertyID id, AudioUnitScope s, AudioUnit
     if (id == kAudioUnitProperty_ParameterInfo || id == kAudioUnitProperty_ParameterValueStrings) {
         if (s != kAudioUnitScope_Global) return kAudioUnitErr_InvalidScope;
         if (e >= P_COUNT) return kAudioUnitErr_InvalidParameter;
-        if (id == kAudioUnitProperty_ParameterValueStrings && kParams[e].kind != K_LIST) return kAudioUnitErr_InvalidProperty;
+        int n = 0;
+        if (id == kAudioUnitProperty_ParameterValueStrings && !listNames(e, n)) return kAudioUnitErr_InvalidProperty;
         if (size) *size = id == kAudioUnitProperty_ParameterInfo ? sizeof(AudioUnitParameterInfo) : sizeof(CFArrayRef);
         if (write) *write = false;
         return noErr;
@@ -158,6 +176,8 @@ AudioUnitParameterInfo parameterInfo(int i) {
         case K_MS: r.unit = kAudioUnitParameterUnit_Milliseconds; break;
         case K_BPM: r.unit = kAudioUnitParameterUnit_BPM; break;
         case K_SWITCH: r.unit = kAudioUnitParameterUnit_Boolean; break;
+        case K_Q: r.unit = kAudioUnitParameterUnit_Generic; r.flags |= kAudioUnitParameterFlag_DisplayLogarithmic; break;
+        case K_LEGACY: r.unit = kAudioUnitParameterUnit_Generic; r.flags = (r.flags & ~kAudioUnitParameterFlag_IsWritable) | kAudioUnitParameterFlag_NonRealTime; break;
     }
     return r;
 }
@@ -175,11 +195,12 @@ OSStatus getProperty(void* self, AudioUnitPropertyID id, AudioUnitScope scope, A
         case kAudioUnitProperty_StreamFormat: *(AudioStreamBasicDescription*)data = input ? u->in : u->out; break;
         case kAudioUnitProperty_SampleRate: *(Float64*)data = input ? u->in.mSampleRate : u->out.mSampleRate; break;
         case kAudioUnitProperty_ElementCount: *(UInt32*)data = 1; break;
-        case kAudioUnitProperty_ParameterList: if (need) for (int i = 0; i < P_COUNT; i++) ((AudioUnitParameterID*)data)[i] = i; break;
+        case kAudioUnitProperty_ParameterList: { int k = 0; for (int i = 0; i < P_COUNT; i++) if (kParams[i].kind != K_LEGACY) ((AudioUnitParameterID*)data)[k++] = i; break; }
         case kAudioUnitProperty_ParameterInfo: *(AudioUnitParameterInfo*)data = parameterInfo(el); break;
         case kAudioUnitProperty_ParameterValueStrings: {
-            NSMutableArray* a = [NSMutableArray array];
-            for (auto n : kDivisionNames) [a addObject:@(n)];
+            NSMutableArray* a = [NSMutableArray array]; int n = 0;
+            const char* const* names = listNames(el, n);
+            for (int i = 0; i < n; i++) [a addObject:@(names[i])];
             *(CFArrayRef*)data = (CFArrayRef)CFBridgingRetain(a); break;
         }
         case kAudioUnitProperty_Latency: *(Float64*)data = 0; break;
@@ -340,7 +361,7 @@ OSStatus openUnit(void* self, AudioComponentInstance instance) {
     for (int i = 0; i < 8; i++) p->server.token += "abcdefghijkmnpqrstuvwxyz23456789"[arc4random_uniform(32)];
     p->server.page = makePage();
     p->server.state = [p] {
-        std::string s = "{\"bpm\":" + number(p->engine.shownBpm) + ",\"on\":" + (p->engine.following ? "true" : "false") + ",\"st\":\"" + p->statusText() + "\",\"ph\":" + number(p->engine.pulse) + ",\"dl\":" + number(p->engine.echoSeconds) + ",\"p\":[";
+        std::string s = "{\"bpm\":" + number(p->engine.shownBpm) + ",\"on\":" + (p->engine.following ? "true" : "false") + ",\"st\":\"" + p->statusText() + "\",\"ph\":" + number(p->engine.pulse) + ",\"dl\":" + number(p->engine.echoSeconds) + ",\"sr\":" + number(p->engine.sampleRate()) + ",\"p\":[";
         for (int i = 0; i < P_COUNT; i++) s += (i ? "," : "") + number(p->engine.params[i]);
         return s + "]}";
     };

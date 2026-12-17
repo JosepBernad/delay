@@ -78,7 +78,7 @@ int main(int c, char** v) {
     }
     {   // Measured on the sound itself: the wet output must line up with the input one beat later.
         auto x = techno(24, [](double) { return 120.; }, always, true); Engine e; e.prepare(SR); std::vector<float> l(x.size()), r(x.size());
-        e.params[P_FADER] = 100; e.params[P_FEEDBACK] = 0; e.params[P_PINGPONG] = 0; e.params[P_HIGHPASS] = 20; e.params[P_LOWPASS] = 20000;
+        e.params[P_FADER] = 100; e.params[P_FEEDBACK] = 0; e.params[P_PINGPONG] = 0; for (int b = 0; b < kBands; b++) e.params[bandParam(b, F_ON)] = 0;
         for (size_t i = 0; i + 256 <= x.size(); i += 256) e.process(&x[i], &x[i], &l[i], &r[i], 256);
         double best = -1; int at = 0; size_t from = 16 * SR;
         for (int d = 23000; d < 25000; d++) { double c = 0; for (size_t i = from; i < from + 4 * SR; i += 3) c += l[i] * x[i - d]; if (c > best) { best = c; at = d; } }
@@ -86,13 +86,27 @@ int main(int c, char** v) {
     }
     {   // Everything at maximum must stay bounded, and fader down must be silent without tail.
         auto x = techno(60, [](double) { return 128.; }, always, true); Engine e; e.prepare(SR); std::vector<float> l(256), r(256); float pk = 0;
-        for (int p : {P_FADER, P_FEEDBACK, P_EQ_LOW, P_EQ_MID, P_EQ_HIGH}) e.params[p] = kParams[p].max;
-        e.params[P_HIGHPASS] = 20; e.params[P_LOWPASS] = 20000;
+        for (int p : {P_FADER, P_FEEDBACK}) e.params[p] = kParams[p].max;
+        for (int b = 0; b < kBands; b++) { e.params[bandParam(b, F_ON)] = 1; e.params[bandParam(b, F_TYPE)] = T_BELL; e.params[bandParam(b, F_FREQ)] = 40 * pow(4, b); e.params[bandParam(b, F_GAIN)] = kMaxGainDb; }
+        e.params[bandParam(2, F_Q)] = 18;     // a narrow, loud peak inside the loop
         for (size_t i = 0; i + 256 <= x.size(); i += 256) { e.params[P_DIVISION] = (i / 48000 / 3) % 7; e.process(&x[i], &x[i], l.data(), r.data(), 256); for (float q : l) pk = std::isfinite(q) ? std::max(pk, fabsf(q)) : 1e9; }
-        char s[99]; snprintf(s, 99, "bounded at maximum settings: peak %.1f", pk); check(pk < 20, s);
+        char s[99]; snprintf(s, 99, "bounded at maximum settings: peak %.1f", pk); check(pk < 30, s);    // +18 dB is 8x; the loop itself must not grow
         e.params[P_TAIL] = 0; e.params[P_FADER] = 0; pk = 0;
         for (int i = 0; i < 400; i++) { e.process(&x[i * 256], &x[i * 256], l.data(), r.data(), 256); if (i > 200) for (float q : l) pk = std::max(pk, fabsf(q)); }
         check(pk < 1e-4, "fader down is silent with tail off");
+    }
+    {   // The EQ is in the loop: each repeat passes through it once more, and the first echo has exactly its curve.
+        Engine e; e.prepare(SR); const int n = 1 << 16; std::vector<float> x(n), l(n), r(n);
+        x[100] = 1;
+        e.params[P_FADER] = 100; e.params[P_FEEDBACK] = 50; e.params[P_PINGPONG] = 0; e.params[P_HOLD] = 1; e.params[P_TAP_BPM] = 120; e.params[P_DIVISION] = 0;
+        for (int b = 0; b < kBands; b++) e.params[bandParam(b, F_ON)] = 0;
+        e.params[bandParam(2, F_ON)] = 1; e.params[bandParam(2, F_FREQ)] = 1000; e.params[bandParam(2, F_GAIN)] = 12; e.params[bandParam(2, F_Q)] = 2;
+        for (int i = 0; i < n; i += 256) e.process(&x[i], &x[i], &l[i], &r[i], 256);
+        const int d = 6000;    // 1/16 at 120 BPM
+        auto at = [&](int from, double f) { double re = 0, im = 0; for (int i = from; i < from + d; i++) { double o = 2 * M_PI * f * (i - from) / SR; re += l[i] * cos(o); im -= l[i] * sin(o); } return 20 * log10(hypot(re, im) + 1e-12); };
+        double first = at(100 + d - 50, 1000) - at(100 + d - 50, 100), second = at(100 + 2 * d - 50, 1000) - at(100 + 2 * d - 50, 100);
+        char s[120]; snprintf(s, 120, "bell +12 dB in the loop: first echo %+.1f dB, second %+.1f dB (want +12, +24)", first, second);
+        check(fabs(first - 12) < 0.5 && fabs(second - 24) < 1, s);
     }
     printf("%d failures\n", failures); return failures;
 }
