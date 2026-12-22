@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1] - 2026-12-22
+### Added
+- Icon for the Jota Delay app: a white serif letter (Sedan) on black, shared by all of Josep's tools.
+
 ## [0.2.0] - 2026-12-17
 ### Added
 - GitHub release with a one-line installer for any Mac (`install.sh`), and a double-click installer with instructions inside the zip.

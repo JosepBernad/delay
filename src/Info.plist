@@ -5,8 +5,8 @@
 <key>CFBundleIdentifier</key><string>com.josepbernad.djdelay</string>
 <key>CFBundleName</key><string>Jota Delay</string>
 <key>CFBundlePackageType</key><string>BNDL</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>CFBundleVersion</key><string>0.2.0</string>
+<key>CFBundleShortVersionString</key><string>0.2.1</string>
+<key>CFBundleVersion</key><string>0.2.1</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>AudioComponents</key><array><dict>
