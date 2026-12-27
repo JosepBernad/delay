@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0] - 2026-12-27
+### Added
+- MIDI controllers: faders, knobs, switches and pads move the plugin in the app, Logic and Ableton. The MIDI button assigns any control by clicking it and moving the hardware; the assignments are kept for the user, not in the session.
+- The Toplionace four-fader controller works from the start: from left to right the faders move low cut, high cut, Repeticions and Delay, and the switches Fixa tempo, Ping-pong, Deixa cua and So original.
+- Faders take over a value only when they reach it, so nothing jumps. A dashed cap shows where the hardware fader is.
+### Changed
+- Window: it looks like the Toplionace controller, an aluminium panel with four toggles over four faders in the same order as the hardware (low cut, high cut, Repeticions, Delay), and dark displays for the tempo and the EQ. The Fixa tempo switch replaces the Auto button.
+- Phone: the Delay fader is now to the right of Repeticions.
+### Fixed
+- The phone control works as soon as the window opens. It used to say "Sense wifi" until some audio had played.
+
 ## [0.2.1] - 2026-12-22
 ### Added
 - Icon for the Jota Delay app: a white serif letter (Sedan) on black, shared by all of Josep's tools.

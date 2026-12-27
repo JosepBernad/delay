@@ -26,4 +26,7 @@ The plugin goes to `~/Library/Audio/Plug-Ins/Components`, the app to `~/Applicat
 - `src/Engine.h` tempo tracker, delay and the six-band EQ in its feedback loop (`designBand` is the one place the band
   formulas live; `src/phone.html` mirrors them in JS to draw the curve), `src/Plugin.mm` Audio Unit shell, `src/View.mm` window,
   `src/Server.h` + `src/phone.html` phone control, `test/engine_test.cpp` offline checks.
+- `src/Midi.h` MIDI messages, assignments and fader takeover (checked by `test/midi_test.cpp`), `src/Midi.mm` the Mac's MIDI input
+  and the default map. Assignments are saved per user and device name (`defaults read com.josepbernad.jotadelay.midi`), and every
+  Jota Delay that is open follows the controller.
 - Pro Tools needs an AAX build (Avid SDK and signing): not done. The engine has no macOS code, so it can be reused.

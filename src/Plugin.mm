@@ -60,7 +60,7 @@ OSStatus initialize(void* self) {
     u->plug.engine.prepare(u->out.mSampleRate);
     for (auto& b : u->scratch) b.assign(u->maxFrames, 0.f);
     for (auto& b : u->spare) b.assign(u->maxFrames, 0.f);
-    u->plug.server.start();
+    u->plug.listen();
     u->initialized = true;
     return noErr;
 }
@@ -412,6 +412,12 @@ std::string Plugin::statusText() const {
     if (engine.meterIn < 0.002f) return "Sense música";
     if (engine.shownBpm <= 0) return "Buscant tempo";
     return engine.following ? "Seguint" : "Mantenint";
+}
+
+void Plugin::listen() {
+    { std::lock_guard<std::mutex> g(listenLock); server.start(); }
+    auto still = alive;
+    dispatch_async(dispatch_get_main_queue(), ^{ if (*still) MidiInput::shared().add(this); });
 }
 
 void Plugin::tap(double seconds) {

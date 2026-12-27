@@ -1,6 +1,8 @@
 #pragma once
 // Single source of truth for the parameters: the Audio Unit, the plugin window
 // and the phone page all read this table. Ids are saved in sessions: never reorder.
+#include <algorithm>
+#include <cmath>
 enum ParamId { P_FADER, P_FEEDBACK, P_DIVISION, P_OLD_HIGHPASS, P_OLD_LOWPASS, P_OLD_EQ_LOW, P_OLD_EQ_MID, P_OLD_EQ_HIGH,
                P_PREDELAY, P_PINGPONG, P_HOLD, P_DRY, P_TAIL, P_TAP_BPM,
                P_BAND,                      // first band; each band is kBandFields params in BandField order
@@ -63,3 +65,8 @@ inline const char* const* listNames(int id, int& count) {
     if (id >= P_BAND && (id - P_BAND) % kBandFields == F_SLOPE) { count = kSlopes; return kSlopeNames; }
     count = 0; return nullptr;
 }
+
+// Position of a value along its control, 0 to 1, and back. Frequencies and Q move in octaves.
+inline bool logScale(int id) { return kParams[id].kind == K_HZ || kParams[id].kind == K_Q; }
+inline double toUnit(int id, double v) { auto& p = kParams[id]; return logScale(id) ? log(v / p.min) / log(p.max / p.min) : (v - p.min) / (p.max - p.min); }
+inline double fromUnit(int id, double n) { auto& p = kParams[id]; n = std::clamp(n, 0., 1.); return logScale(id) ? p.min * pow(p.max / p.min, n) : p.min + n * (p.max - p.min); }
