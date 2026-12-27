@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1] - 2026-12-27
+### Changed
+- Window: white and flat instead of imitating the controller. It keeps the controller's order, four switches over four faders, and the tempo and the EQ are light too.
+
 ## [0.3.0] - 2026-12-27
 ### Added
 - MIDI controllers: faders, knobs, switches and pads move the plugin in the app, Logic and Ableton. The MIDI button assigns any control by clicking it and moving the hardware; the assignments are kept for the user, not in the session.

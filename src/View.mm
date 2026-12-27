@@ -23,12 +23,12 @@ static const int kBandColor[kBands] = {0xe8735a, 0xf2c14e, 0x8fd16a, 0x4fc3c9, 0
 enum Shape { FADER, SWITCH, STEP, TAP, VALUE, MIDI, MIDI_RESET, CHIP, TYPE, SLOPE, BAND_ON, BAND_VALUE };
 struct Control { Shape shape; int id; NSRect box; int step; };
 
-// The left column copies the controller: four switches, and a fader below each one.
+// The left column has the order of the controller: four switches, and a fader below each one.
 static const int kStrips = 4;
 static const int kStripFader[kStrips] = {P_BAND + 0 * kBandFields + F_FREQ, P_BAND + 5 * kBandFields + F_FREQ, P_FEEDBACK, P_FADER};
 static const int kStripSwitch[kStrips] = {P_HOLD, P_PINGPONG, P_TAIL, P_DRY};
-static const double kCap = 42, kTravelEdge = 30, kTravel = 304;     // fader cap height, room at each end, travel
-static const int kPrint = 0x1f2356, kCall = 0xd2491f;               // the panel's print, and what asks for attention
+static const double kTravelEdge = 15, kTravel = 394;       // room at each end of a fader, and how far its handle goes
+static const int kInk = 0x1b1a20, kPaper = 0xf3f3f5, kHot = 0xf2c14e, kCall = 0xd2491f;     // kCall: asks for attention
 static const double kRight = 318;           // where the rest of the window begins
 static const NSRect kGraph = {{kRight, 176}, {644, 250}};
 static const NSRect kTempo = {{kRight, 15}, {246, 96}};
@@ -83,8 +83,8 @@ static void fft(float* re, float* im, int n, const float* tw) {
     if (!(self = [super initWithFrame:NSMakeRect(0, 0, 986, 560)])) return nil;
     _unit = unit; _p = plugin; _alive = plugin->alive; _active = -1; _sel = 0; _hover = -1; _drag = -1;
     for (int i = 0; i < kStrips; i++) {
-        _controls.push_back({FADER, kStripFader[i], NSMakeRect(24 + i * 68, 118, 58, kTravel + 2 * kTravelEdge), i + 1});
-        _controls.push_back({SWITCH, kStripSwitch[i], NSMakeRect(24 + i * 68, 36, 58, 54), i + 1});
+        _controls.push_back({FADER, kStripFader[i], NSMakeRect(24 + i * 68, 76, 58, kTravel + 2 * kTravelEdge), 0});
+        _controls.push_back({SWITCH, kStripSwitch[i], NSMakeRect(24 + i * 68, 15, 58, 28), 0});
     }
     for (int i = 0; i < kDivisionCount; i++) _controls.push_back({STEP, P_DIVISION, NSMakeRect(kRight + i * 93, 128, 86, 32), i});
     for (int i = 0; i < kBands; i++) _controls.push_back({CHIP, P_BAND, NSMakeRect(kRight + i * 42, 438, 36, 36), i});
@@ -94,9 +94,9 @@ static void fft(float* re, float* im, int n, const float* tw) {
     int fields[] = {F_FREQ, F_GAIN, F_Q};
     for (int i = 0; i < 3; i++) _controls.push_back({BAND_VALUE, P_BAND, NSMakeRect(kRight + i * 164, 486, 152, 50), fields[i]});
     _controls.push_back({VALUE, P_PREDELAY, NSMakeRect(kRight + 492, 486, 152, 50), 0});
-    _controls.push_back({TAP, P_HOLD, NSMakeRect(kRight + 260, 14, 74, 98), 0});
-    _controls.push_back({MIDI, P_HOLD, NSMakeRect(kRight + 446, 84, 78, 27), 0});
-    _controls.push_back({MIDI_RESET, P_HOLD, NSMakeRect(kRight + 348, 84, 92, 27), 0});
+    _controls.push_back({TAP, P_HOLD, NSMakeRect(kRight + 256, 15, 84, 96), 0});
+    _controls.push_back({MIDI, P_HOLD, NSMakeRect(kRight + 458, 84, 78, 27), 0});
+    _controls.push_back({MIDI_RESET, P_HOLD, NSMakeRect(kRight + 358, 84, 92, 27), 0});
     for (auto& s : _spec) s.assign((size_t)kGraph.size.width, -200.f);
     _window.resize(kFft); _re.resize(kFft); _im.resize(kFft);
     for (int i = 0; i < kFft; i++) _window[i] = (float)(0.5 - 0.5 * cos(2 * M_PI * i / (kFft - 1)));
@@ -261,17 +261,17 @@ static void fft(float* re, float* im, int n, const float* tw) {
 }
 
 - (void)drawGraph {
-    NSColor *ink = rgb(0xeeeae2), *dim = rgb(0xa7a2b0), *grid = rgb(0x34313d);
-    [self fill:kGraph radius:7 color:rgb(0x15161c)];
+    NSColor *ink = rgb(kInk), *dim = rgb(kInk, 0.5), *grid = rgb(0xededf1);
+    [self fill:kGraph radius:12 color:NSColor.whiteColor];
     [NSGraphicsContext saveGraphicsState];
-    [[NSBezierPath bezierPathWithRoundedRect:kGraph xRadius:7 yRadius:7] addClip];
+    [[NSBezierPath bezierPathWithRoundedRect:kGraph xRadius:12 yRadius:12] addClip];
     const double top = kGraph.origin.y, bottom = NSMaxY(kGraph);
     for (double f : {30., 40., 50., 60., 70., 80., 90., 100., 200., 300., 400., 500., 600., 700., 800., 900., 1000., 2000., 3000., 4000., 5000., 6000., 7000., 8000., 9000., 10000.}) {
         bool major = f == 100 || f == 1000 || f == 10000;
-        [(major ? rgb(0x3d3a47) : grid) setFill]; NSRectFill(NSMakeRect(round(xOf(f)), top, 1, kGraph.size.height));
+        [(major ? rgb(0xdadae0) : grid) setFill]; NSRectFill(NSMakeRect(round(xOf(f)), top, 1, kGraph.size.height));
     }
     for (int db = -18; db <= 18; db += 6) {
-        [(db ? grid : rgb(0x4a4655)) setFill]; NSRectFill(NSMakeRect(kGraph.origin.x, round(yOf(db)), kGraph.size.width, 1));
+        [(db ? grid : rgb(0xc6c6ce)) setFill]; NSRectFill(NSMakeRect(kGraph.origin.x, round(yOf(db)), kGraph.size.width, 1));
         if (db) [self text:[NSString stringWithFormat:@"%+d", db] in:NSMakeRect(NSMaxX(kGraph) - 34, yOf(db) - 14, 28, 13) size:9.5 weight:NSFontWeightRegular color:dim align:NSTextAlignmentRight];
     }
     for (double f : {50., 100., 200., 500., 1000., 2000., 5000., 10000.})
@@ -285,8 +285,8 @@ static void fft(float* re, float* im, int n, const float* tw) {
             NSPoint pt = NSMakePoint(kGraph.origin.x + x, std::clamp(top + (-_spec[s][x] - 6) / 90 * kGraph.size.height, top, bottom + 2));
             if (x) [p lineToPoint:pt]; else [p moveToPoint:pt];
         }
-        [(s ? rgb(0xf2c14e, 0.13) : rgb(0x8d86a0, 0.2)) setFill]; [[self closed:p to:bottom + 2] fill];
-        if (s) { p.lineWidth = 1; [rgb(0xf2c14e, 0.45) setStroke]; [p stroke]; }
+        [(s ? rgb(kHot, 0.3) : rgb(0x8d86a0, 0.16)) setFill]; [[self closed:p to:bottom + 2] fill];
+        if (s) { p.lineWidth = 1; [rgb(0xd79c1c, 0.8) setStroke]; [p stroke]; }
     }
 
     // Each band on its own, the one picked filled, and the whole curve on top.
@@ -295,10 +295,10 @@ static void fft(float* re, float* im, int n, const float* tw) {
         std::vector<double> db = [self curve:b];
         if (b == _sel) { [rgb(kBandColor[b], 0.2) setFill]; [[self closed:[self line:db skipFlat:false] to:yOf(0)] fill]; }
         NSBezierPath* p = [self line:db skipFlat:true];
-        p.lineWidth = 1.2; [rgb(kBandColor[b], b == _sel ? 0.9 : 0.45) setStroke]; [p stroke];
+        p.lineWidth = b == _sel ? 1.8 : 1.2; [[rgb(kBandColor[b]) blendedColorWithFraction:0.15 ofColor:ink] setStroke]; [p stroke];
     }
     NSBezierPath* all = [self line:[self curve:-1] skipFlat:false];
-    [rgb(0xeeeae2, 0.05) setFill]; [[self closed:all to:yOf(0)] fill];
+    [rgb(kInk, 0.03) setFill]; [[self closed:all to:yOf(0)] fill];
     all.lineWidth = 2.4; all.lineJoinStyle = NSLineJoinStyleRound; [ink setStroke]; [all stroke];
 
     for (int i = 0; i < kBands; i++) {
@@ -306,7 +306,7 @@ static void fft(float* re, float* im, int n, const float* tw) {
         if (![self isOn:b]) continue;
         NSPoint n = [self nodeOf:b];
         if (b == _sel || b == _hover || b == _drag) {
-            [rgb(0xffffff, b == _sel ? 1 : 0.5) setStroke];
+            [rgb(kInk, b == _sel ? 1 : 0.35) setStroke];
             NSBezierPath* ring = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(n.x - 11, n.y - 11, 22, 22)]; ring.lineWidth = 2; [ring stroke];
         }
         [rgb(kBandColor[b]) setFill]; [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(n.x - 8, n.y - 8, 16, 16)] fill];
@@ -318,20 +318,21 @@ static void fft(float* re, float* im, int n, const float* tw) {
         if (w < 0) continue;
         NSBezierPath* p = [NSBezierPath bezierPath]; const double x = xOf(fromUnit(bandParam(b, F_FREQ), w)), dash[] = {4, 4};
         [p moveToPoint:NSMakePoint(x, top)]; [p lineToPoint:NSMakePoint(x, bottom)]; [p setLineDash:dash count:2 phase:0];
-        p.lineWidth = 1.5; [rgb(kBandColor[b], 0.8) setStroke]; [p stroke];
+        p.lineWidth = 1.5; [rgb(kCall) setStroke]; [p stroke];
     }
     int shown = _drag >= 0 ? _drag : _hover;
     if (shown >= 0 && [self isOn:shown]) {
         BandShape s = [self shapeOf:shown]; NSPoint n = [self nodeOf:shown];
         NSString* t = hasGain(s.type) ? [NSString stringWithFormat:@"%@   %+.1f dB   Q %.2f", hz(s.freq), s.gain, s.q] : [NSString stringWithFormat:@"%@   Q %.2f", hz(s.freq), s.q];
         NSRect r = NSMakeRect(std::clamp(n.x - 90, kGraph.origin.x + 6, NSMaxX(kGraph) - 186), n.y > top + 50 ? n.y - 42 : n.y + 20, 180, 22);
-        [self fill:r radius:6 color:rgb(0x1b1a20, 0.85)];
-        [self text:t in:NSInsetRect(r, 4, 3) size:11.5 weight:NSFontWeightSemibold color:ink align:NSTextAlignmentCenter];
+        [self fill:r radius:8 color:ink];
+        [self text:t in:NSInsetRect(r, 4, 3) size:11.5 weight:NSFontWeightSemibold color:NSColor.whiteColor align:NSTextAlignmentCenter];
     }
     int on = 0; for (int b = 0; b < kBands; b++) on += [self isOn:b];
     [self text:on < kBands ? @"Doble clic: afegeix una banda.  Arrossega: freqüència i guany.  Roda: Q." : @"Arrossega: freqüència i guany.  Roda o Opció: Q.  Clic dret: tipus."
-            in:NSMakeRect(kGraph.origin.x + 12, top + 8, 460, 14) size:10.5 weight:NSFontWeightRegular color:rgb(0xa7a2b0, 0.8) align:NSTextAlignmentLeft];
+            in:NSMakeRect(kGraph.origin.x + 12, top + 8, 460, 14) size:10.5 weight:NSFontWeightRegular color:dim align:NSTextAlignmentLeft];
     [NSGraphicsContext restoreGraphicsState];
+    [self frame:kGraph radius:12 width:1 color:rgb(kInk, 0.1)];
 }
 
 // What a MIDI control assigned here would move, or -1.
@@ -348,18 +349,18 @@ static void fft(float* re, float* im, int n, const float* tw) {
     return k->second.holds(now) || fabs(k->second.pos - now) <= 0.01 ? -1 : k->second.pos;
 }
 - (void)drawAssign {
-    MidiInput& midi = MidiInput::shared(); NSColor *ink = rgb(0xeeeae2), *dim = rgb(0xa7a2b0), *hot = rgb(0xf2c14e), *mark = rgb(0x4fc3c9), *tie = rgb(0x0a7f88), *call = rgb(kCall);
-    [self fill:kGraph radius:7 color:rgb(0x15161c)];
+    MidiInput& midi = MidiInput::shared(); NSColor *ink = rgb(kInk), *dim = rgb(kInk, 0.6), *tie = rgb(0x0a7f88), *call = rgb(kCall);
+    [self card:kGraph radius:12 color:NSColor.whiteColor];
     const double x = kGraph.origin.x + 20, y = kGraph.origin.y + 16;
     [self text:midi.learning >= 0 ? @"Ara mou el fader o l'interruptor que vulguis fer servir" : @"Clica un control i després mou un fader o un interruptor"
-            in:NSMakeRect(x, y, 600, 20) size:15 weight:NSFontWeightSemibold color:midi.learning >= 0 ? hot : ink align:NSTextAlignmentLeft];
+            in:NSMakeRect(x, y, 600, 20) size:15 weight:NSFontWeightSemibold color:midi.learning >= 0 ? call : ink align:NSTextAlignmentLeft];
     [self text:midi.connected() ? @"Clic dret: treu l'assignació.  Amb els números 1 a 6 tries la banda de l'EQ." : @"No hi ha cap controlador MIDI connectat."
             in:NSMakeRect(x, y + 24, 600, 16) size:11.5 weight:NSFontWeightRegular color:dim align:NSTextAlignmentLeft];
     int i = 0;
     for (auto& m : midi.map) {
         if (i >= 16) break;
         NSRect r = NSMakeRect(x + i / 8 * 305, y + 58 + i % 8 * 21, 295, 17); i++;
-        [self text:@(m.first.label().c_str()) in:NSMakeRect(r.origin.x, r.origin.y, 56, 17) size:12 weight:NSFontWeightSemibold color:mark align:NSTextAlignmentLeft];
+        [self text:@(m.first.label().c_str()) in:NSMakeRect(r.origin.x, r.origin.y, 56, 17) size:12 weight:NSFontWeightSemibold color:tie align:NSTextAlignmentLeft];
         [self text:m.second == kMidiTap ? @"Tap" : @(kParams[m.second].name) in:NSMakeRect(r.origin.x + 60, r.origin.y, 110, 17) size:12 weight:NSFontWeightRegular color:ink align:NSTextAlignmentLeft];
         [self text:@(m.first.device.c_str()) in:NSMakeRect(r.origin.x + 174, r.origin.y, 118, 17) size:11 weight:NSFontWeightRegular color:dim align:NSTextAlignmentLeft];
     }
@@ -369,146 +370,77 @@ static void fft(float* re, float* im, int n, const float* tw) {
         NSRect b = c.box;
         if (c.shape == STEP || c.shape == TYPE) for (auto& o : _controls) if (o.shape == c.shape) b = NSUnionRect(b, o.box);     // one list, one frame
         const bool picked = midi.learning == target;
-        NSBezierPath* p = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(b, -1, -1) xRadius:6 yRadius:6];
+        NSBezierPath* p = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(b, -1, -1) xRadius:c.shape == FADER ? 13 : c.shape == SWITCH ? 15 : 9 yRadius:c.shape == FADER ? 13 : c.shape == SWITCH ? 15 : 9];
         p.lineWidth = picked ? 3.5 : 2; [(picked ? call : tie) setStroke]; [p stroke];
         const MidiControl* m = controlOf(midi.map, target);
         if (!picked && !m) continue;
         NSString* t = picked ? @"Mou-lo" : @(m->label().c_str());
-        NSRect tag = NSMakeRect(NSMidX(b) - 24, b.origin.y + (c.shape == FADER || c.shape == SWITCH ? 4 : -8), 48, 15);
+        NSRect tag = NSMakeRect(NSMidX(b) - 24, b.origin.y + (c.shape == FADER ? 8 : c.shape == SWITCH ? 6 : -8), 48, 15);
         [self fill:tag radius:7 color:picked ? call : tie];
         [self text:t in:NSOffsetRect(tag, 0, 1) size:10 weight:NSFontWeightBold color:NSColor.whiteColor align:NSTextAlignmentCenter];
     }
 }
 
-// The look is the controller's: a light aluminium panel with dark blue print, black fader caps with a white
-// line and metal toggles. The readouts are dark displays set into it.
+// The look: white cards on a very light grey, dark ink, and yellow for whatever is on.
 - (void)frame:(NSRect)r radius:(double)k width:(double)w color:(NSColor*)c {
     NSBezierPath* p = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, w / 2, w / 2) xRadius:k yRadius:k]; p.lineWidth = w; [c setStroke]; [p stroke];
 }
-- (void)shade:(NSBezierPath*)p from:(int)top to:(int)bottom {
-    [[[NSGradient alloc] initWithStartingColor:rgb(top) endingColor:rgb(bottom)] drawInBezierPath:p angle:90];
-}
-- (void)screw:(NSPoint)c {
-    NSBezierPath* p = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x - 6, c.y - 6, 12, 12)];
-    [self shade:p from:0xd9dbdf to:0x9a9da5]; p.lineWidth = 0.8; [rgb(0x7b7e88) setStroke]; [p stroke];
-    NSBezierPath* hex = [NSBezierPath bezierPath];
-    for (int i = 0; i < 6; i++) { NSPoint q = NSMakePoint(c.x + 3 * cos(i * M_PI / 3), c.y + 3 * sin(i * M_PI / 3)); if (i) [hex lineToPoint:q]; else [hex moveToPoint:q]; }
-    [hex closePath]; [rgb(0x4a4c55) setFill]; [hex fill];
-}
-// A printed key: outlined when off, filled with the print colour when on.
-- (void)key:(NSRect)b on:(bool)on enabled:(bool)use {
-    [self fill:b radius:5 color:on ? rgb(kPrint, use ? 1 : 0.45) : rgb(0xfcfcfd, use ? 1 : 0.4)];
-    [self frame:b radius:5 width:1.3 color:rgb(kPrint, use ? 1 : 0.3)];
-}
-- (void)display:(NSRect)r {
-    [self fill:NSInsetRect(r, -3, -3) radius:9 color:rgb(0x3a3c46)];
-    [self fill:r radius:7 color:rgb(0x15161c)];
-}
-- (NSBezierPath*)capAt:(NSPoint)c {
-    const double w = 20, h = kCap / 2, waist = 4;       // half sizes; the sides curve in, as on the real cap
-    NSBezierPath* p = [NSBezierPath bezierPath];
-    [p moveToPoint:NSMakePoint(c.x - w + 3, c.y - h)]; [p lineToPoint:NSMakePoint(c.x + w - 3, c.y - h)];
-    [p curveToPoint:NSMakePoint(c.x + w, c.y - h + 4) controlPoint1:NSMakePoint(c.x + w - 1, c.y - h) controlPoint2:NSMakePoint(c.x + w, c.y - h + 1)];
-    [p curveToPoint:NSMakePoint(c.x + w, c.y + h - 4) controlPoint1:NSMakePoint(c.x + w - waist, c.y - 5) controlPoint2:NSMakePoint(c.x + w - waist, c.y + 5)];
-    [p curveToPoint:NSMakePoint(c.x + w - 3, c.y + h) controlPoint1:NSMakePoint(c.x + w, c.y + h - 1) controlPoint2:NSMakePoint(c.x + w - 1, c.y + h)];
-    [p lineToPoint:NSMakePoint(c.x - w + 3, c.y + h)];
-    [p curveToPoint:NSMakePoint(c.x - w, c.y + h - 4) controlPoint1:NSMakePoint(c.x - w + 1, c.y + h) controlPoint2:NSMakePoint(c.x - w, c.y + h - 1)];
-    [p curveToPoint:NSMakePoint(c.x - w, c.y - h + 4) controlPoint1:NSMakePoint(c.x - w + waist, c.y + 5) controlPoint2:NSMakePoint(c.x - w + waist, c.y - 5)];
-    [p curveToPoint:NSMakePoint(c.x - w + 3, c.y - h) controlPoint1:NSMakePoint(c.x - w, c.y - h + 1) controlPoint2:NSMakePoint(c.x - w + 1, c.y - h)];
-    [p closePath]; return p;
-}
+- (void)card:(NSRect)r radius:(double)k color:(NSColor*)c { [self fill:r radius:k color:c]; [self frame:r radius:k width:1 color:rgb(kInk, 0.1)]; }
+- (void)key:(NSRect)b on:(bool)on enabled:(bool)use { [self card:b radius:8 color:on ? rgb(kHot, use ? 1 : 0.4) : rgb(0xffffff, use ? 1 : 0.4)]; }
 - (void)drawFader:(const Control&)c {
-    NSColor *print = rgb(kPrint), *dim = rgb(kPrint, 0.65);
     const int id = c.id, band = id >= P_BAND ? (id - P_BAND) / kBandFields : -1;
     const double v = _p->engine.params[id], n = std::clamp(toUnit(id, v), 0., 1.);
-    const NSRect b = c.box; const double x = NSMidX(b), low = NSMaxY(b) - kTravelEdge, y = low - n * kTravel;
+    const NSRect b = c.box; const double low = NSMaxY(b) - kTravelEdge, y = low - n * kTravel;
     // A band's fader is named after what the band does now, and dims when the band is off.
     const bool live = band < 0 || [self isOn:band];
     NSString* name = band >= 0 ? @(kBandTypeNames[[self shapeOf:band].type]) : @(kParams[id].name);
-    [self fill:b radius:1 color:rgb(0xfafbfc, 0.7)]; [self frame:b radius:1 width:1.6 color:print];
-    for (int i = 0; i <= 10; i++) {
-        const double ty = round(low - i * kTravel / 10), w = i % 5 ? 5 : 9;
-        [print setFill]; NSRectFill(NSMakeRect(b.origin.x + 5, ty - 0.5, w, i % 5 ? 1 : 2)); NSRectFill(NSMakeRect(NSMaxX(b) - 5 - w, ty - 0.5, w, i % 5 ? 1 : 2));
-    }
-    [self fill:NSMakeRect(x - 2.5, low - kTravel - 14, 5, kTravel + 28) radius:2.5 color:rgb(0x17181d)];
-    [self fill:NSMakeRect(x - 1.5, y, 3, low + 13 - y) radius:1.5 color:band >= 0 ? rgb(kBandColor[band], live ? 1 : 0.35) : rgb(id == P_FADER ? 0xf2c14e : 0xb9b4c9)];
+    // The Delay is the one played live, so it alone gets a solid colour.
+    NSColor* tint = band >= 0 ? rgb(kBandColor[band], live ? 0.45 : 0.15) : id == P_FADER ? rgb(kHot) : rgb(0x8d86a0, 0.4);
+    [self fill:b radius:12 color:NSColor.whiteColor];
     [NSGraphicsContext saveGraphicsState];
-    NSShadow* s = [NSShadow new]; s.shadowColor = rgb(0, 0.45); s.shadowBlurRadius = 5; s.shadowOffset = NSMakeSize(0, -3); [s set];
-    NSBezierPath* cap = [self capAt:NSMakePoint(x, y)]; [rgb(0x202126) setFill]; [cap fill];
+    [[NSBezierPath bezierPathWithRoundedRect:b xRadius:12 yRadius:12] addClip];
+    [tint setFill]; if (n > 0) NSRectFillUsingOperation(NSMakeRect(b.origin.x, y, b.size.width, NSMaxY(b) - y), NSCompositingOperationSourceOver);
     [NSGraphicsContext restoreGraphicsState];
-    [NSGraphicsContext saveGraphicsState]; [cap addClip];
-    const double h = kCap / 2;
-    [self shade:[NSBezierPath bezierPathWithRect:NSMakeRect(x - 20, y - h, 40, h)] from:0x4a4c55 to:0x1c1d22];     // dished: light on the far lip, dark in the middle
-    [self shade:[NSBezierPath bezierPathWithRect:NSMakeRect(x - 20, y, 40, h)] from:0x1c1d22 to:0x3b3d45];
-    for (int i = 1; i <= 4; i++) for (int side : {-1, 1}) { [rgb(0, 0.35) setFill]; NSRectFill(NSMakeRect(x - 20, round(y + side * (i * 3.6 + 1.5)), 40, 1)); }
-    [(live ? NSColor.whiteColor : rgb(0x9a9da5)) setFill]; NSRectFill(NSMakeRect(x - 20, y - 1, 40, 2));
-    [NSGraphicsContext restoreGraphicsState];
-    // Dashed cap: where the hardware fader is, until it reaches the value.
+    [self frame:b radius:12 width:1 color:rgb(kInk, 0.1)];
+    auto handle = [&](double at) { return NSMakeRect(b.origin.x + 6, at - 8, b.size.width - 12, 16); };
+    [self fill:handle(y) radius:8 color:rgb(kInk, live ? 1 : 0.45)];
+    [self fill:NSMakeRect(NSMidX(b) - 10, y - 1, 20, 2) radius:1 color:NSColor.whiteColor];
+    // Dashed: where the hardware fader is, until it reaches the value.
     const double w = [self waiting:id];
     if (w >= 0) {
-        NSBezierPath* ghost = [self capAt:NSMakePoint(x, low - w * kTravel)]; const double dash[] = {4, 3}; [ghost setLineDash:dash count:2 phase:0];
-        ghost.lineWidth = 1.8; [rgb(kCall) setStroke]; [ghost stroke];
-        [rgb(kCall) setFill]; NSRectFill(NSMakeRect(x - 16, low - w * kTravel - 1, 32, 2));
+        NSBezierPath* p = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(handle(low - w * kTravel), 1, 1) xRadius:7 yRadius:7]; const double dash[] = {4, 3};
+        [p setLineDash:dash count:2 phase:0]; p.lineWidth = 2; [rgb(kCall) setStroke]; [p stroke];
     }
-    const double tx = b.origin.x - 4, tw = b.size.width + 8;
-    [self text:text(id, v) in:NSMakeRect(tx, NSMaxY(b) + 4, tw, 16) size:12 weight:NSFontWeightBold color:live ? print : dim align:NSTextAlignmentCenter];
-    [self text:name in:NSMakeRect(tx, NSMaxY(b) + 19, tw, 15) size:10.5 weight:NSFontWeightMedium color:print align:NSTextAlignmentCenter];
-    [self text:[NSString stringWithFormat:@"F%d", c.step] in:NSMakeRect(tx, NSMaxY(b) + 33, tw, 13) size:9.5 weight:NSFontWeightMedium color:dim align:NSTextAlignmentCenter];
+    [self text:text(id, v) in:NSMakeRect(b.origin.x - 5, NSMaxY(b) + 4, b.size.width + 10, 16) size:12.5 weight:NSFontWeightBold color:rgb(kInk, live ? 1 : 0.5) align:NSTextAlignmentCenter];
+    [self text:name in:NSMakeRect(b.origin.x - 5, NSMaxY(b) + 20, b.size.width + 10, 15) size:11 weight:NSFontWeightMedium color:rgb(kInk, 0.6) align:NSTextAlignmentCenter];
 }
 - (void)drawSwitch:(const Control&)c {
-    NSColor *print = rgb(kPrint), *dim = rgb(kPrint, 0.65); const NSRect b = c.box; const bool on = _p->engine.params[c.id] > 0.5;
-    [self fill:b radius:1 color:rgb(0xfafbfc, 0.7)]; [self frame:b radius:1 width:1.6 color:print];
-    [self text:@"0" in:NSMakeRect(b.origin.x + 4, NSMaxY(b) - 17, 12, 13) size:10 weight:on ? NSFontWeightRegular : NSFontWeightBold color:on ? dim : print align:NSTextAlignmentCenter];
-    [self text:@"1" in:NSMakeRect(NSMaxX(b) - 16, NSMaxY(b) - 17, 12, 13) size:10 weight:on ? NSFontWeightBold : NSFontWeightRegular color:on ? print : dim align:NSTextAlignmentCenter];
-    [self text:[NSString stringWithFormat:@"S%d", c.step] in:NSMakeRect(b.origin.x + 19, b.origin.y + 3, 20, 12) size:9 weight:NSFontWeightMedium color:dim align:NSTextAlignmentCenter];
-    const NSPoint o = NSMakePoint(NSMidX(b), b.origin.y + 31);
-    NSBezierPath* nut = [NSBezierPath bezierPath];
-    for (int i = 0; i < 6; i++) { NSPoint q = NSMakePoint(o.x + 12 * cos(i * M_PI / 3), o.y + 12 * sin(i * M_PI / 3)); if (i) [nut lineToPoint:q]; else [nut moveToPoint:q]; }
-    [nut closePath]; [self shade:nut from:0xe6e7ea to:0x94979f]; nut.lineWidth = 0.8; [rgb(0x70737d) setStroke]; [nut stroke];
-    NSBezierPath* ring = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(o.x - 7.5, o.y - 7.5, 15, 15)]; [self shade:ring from:0x8c8f98 to:0xd5d7db]; [ring stroke];
-    // The lever, wider at the tip, leaning to 0 or to 1.
-    [NSGraphicsContext saveGraphicsState];
-    NSShadow* s = [NSShadow new]; s.shadowColor = rgb(0, 0.4); s.shadowBlurRadius = 3; s.shadowOffset = NSMakeSize(0, -2); [s set];
-    NSAffineTransform* t = [NSAffineTransform transform]; [t translateXBy:o.x yBy:o.y]; [t rotateByDegrees:on ? 42 : -42]; [t concat];
-    NSBezierPath* lever = [NSBezierPath bezierPath];
-    [lever moveToPoint:NSMakePoint(-2.6, 0)]; [lever lineToPoint:NSMakePoint(-4.2, -21)];
-    [lever curveToPoint:NSMakePoint(4.2, -21) controlPoint1:NSMakePoint(-4.2, -27) controlPoint2:NSMakePoint(4.2, -27)];
-    [lever lineToPoint:NSMakePoint(2.6, 0)]; [lever curveToPoint:NSMakePoint(-2.6, 0) controlPoint1:NSMakePoint(2.6, 3.5) controlPoint2:NSMakePoint(-2.6, 3.5)]; [lever closePath];
-    [rgb(0xc4c6cc) setFill]; [lever fill];
-    [NSGraphicsContext restoreGraphicsState];
-    [NSGraphicsContext saveGraphicsState]; [t concat];
-    [[[NSGradient alloc] initWithColorsAndLocations:rgb(0x8f929a), 0.0, rgb(0xfdfdfe), 0.38, rgb(0xb5b8bf), 0.7, rgb(0x767983), 1.0, nil] drawInBezierPath:lever angle:0];
-    lever.lineWidth = 0.6; [rgb(0x63666f) setStroke]; [lever stroke];
-    [NSGraphicsContext restoreGraphicsState];
-    [self text:@(kParams[c.id].name) in:NSMakeRect(b.origin.x - 4, NSMaxY(b) + 3, b.size.width + 8, 15) size:10.5 weight:NSFontWeightMedium color:print align:NSTextAlignmentCenter];
+    const NSRect b = c.box; const bool on = _p->engine.params[c.id] > 0.5; const double k = b.size.height - 8;
+    [self fill:b radius:b.size.height / 2 color:on ? rgb(kHot) : rgb(0xdcdce1)];
+    [self fill:NSMakeRect(on ? NSMaxX(b) - k - 4 : b.origin.x + 4, b.origin.y + 4, k, k) radius:k / 2 color:on ? rgb(kInk) : NSColor.whiteColor];
+    [self text:@(kParams[c.id].name) in:NSMakeRect(b.origin.x - 5, NSMaxY(b) + 4, b.size.width + 10, 15) size:11 weight:NSFontWeightMedium color:rgb(kInk, on ? 1 : 0.6) align:NSTextAlignmentCenter];
 }
 
 - (void)drawRect:(NSRect)dirty {
-    NSColor *print = rgb(kPrint), *dim = rgb(kPrint, 0.65), *hot = rgb(0xf2c14e), *white = NSColor.whiteColor;
-    [self shade:[NSBezierPath bezierPathWithRect:self.bounds] from:0xf3f4f6 to:0xdfe2e6];
+    NSColor *ink = rgb(kInk), *dim = rgb(kInk, 0.6), *hot = rgb(kHot), *white = NSColor.whiteColor;
+    [rgb(kPaper) setFill]; NSRectFill(self.bounds);
     if (!*_alive) return;
     Engine& e = _p->engine;
-    const double right = NSMaxX(self.bounds), base = NSMaxY(self.bounds);
-    for (NSPoint s : {NSMakePoint(16, 16), NSMakePoint(right - 12, 16), NSMakePoint(16, base - 14), NSMakePoint(right - 12, base - 14), NSMakePoint(kRight - 16, 16), NSMakePoint(kRight - 16, base - 14)}) [self screw:s];
-    NSFont* italic = [NSFontManager.sharedFontManager convertFont:[NSFont systemFontOfSize:12 weight:NSFontWeightMedium] toHaveTrait:NSItalicFontMask];
-    [@"Jota Delay" drawAtPoint:NSMakePoint(30, 9) withAttributes:@{NSFontAttributeName: italic, NSForegroundColorAttributeName: print}];
-
-    // Tempo display, with the visual click: it flashes on every echo and fades before the next.
-    const NSRect lcd = kTempo; [self display:lcd];
-    const double bpm = e.shownBpm, glow = bpm > 0 ? exp(-4 * e.pulse) : 0, lx = lcd.origin.x + 14;
-    [self text:bpm > 0 ? [NSString stringWithFormat:@"%.1f", bpm] : @"--" in:NSMakeRect(lx - 2, 16, 160, 54) size:44 weight:NSFontWeightSemibold color:hot align:NSTextAlignmentLeft];
-    [self text:@"BPM" in:NSMakeRect(lx + 142, 46, 40, 16) size:12 weight:NSFontWeightSemibold color:rgb(0xa7a2b0) align:NSTextAlignmentLeft];
-    [[rgb(0x2d2b35) blendedColorWithFraction:glow ofColor:hot] setFill];
-    [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(NSMakeRect(NSMaxX(lcd) - 40, 28, 28, 28), 4 - 4 * glow, 4 - 4 * glow)] fill];
-    [self text:@(_p->statusText().c_str()) in:NSMakeRect(lx, 70, 218, 17) size:13 weight:NSFontWeightSemibold color:e.following ? hot : rgb(0xa7a2b0) align:NSTextAlignmentLeft];
+    // Tempo, with the visual click: it flashes on every echo and fades before the next.
+    [self card:kTempo radius:12 color:white];
+    const double bpm = e.shownBpm, glow = bpm > 0 ? exp(-4 * e.pulse) : 0, lx = kTempo.origin.x + 14;
+    [self text:bpm > 0 ? [NSString stringWithFormat:@"%.1f", bpm] : @"--" in:NSMakeRect(lx - 2, 16, 160, 54) size:44 weight:NSFontWeightBold color:ink align:NSTextAlignmentLeft];
+    [self text:@"BPM" in:NSMakeRect(lx + 142, 46, 40, 16) size:12 weight:NSFontWeightSemibold color:dim align:NSTextAlignmentLeft];
+    [[rgb(0xe6e6ea) blendedColorWithFraction:glow ofColor:hot] setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(NSMakeRect(NSMaxX(kTempo) - 40, 27, 28, 28), 4 - 4 * glow, 4 - 4 * glow)] fill];
+    [self text:@(_p->statusText().c_str()) in:NSMakeRect(lx, 70, 218, 17) size:13 weight:NSFontWeightSemibold color:e.following ? ink : dim align:NSTextAlignmentLeft];
     // Input and output level, so it is obvious whether the DJ reaches the plugin.
     float levels[2] = {e.meterIn, e.meterOut};
     for (int i = 0; i < 2; i++) {
         double n = std::clamp((20 * log10(levels[i] + 1e-6) + 48) / 48, 0., 1.);
-        [self fill:NSMakeRect(lx, 92 + i * 8, 218, 4) radius:2 color:rgb(0x2d2b35)];
-        if (n > 0.01) [self fill:NSMakeRect(lx, 92 + i * 8, 218 * n, 4) radius:2 color:i ? hot : rgb(0x8d86a0)];
+        [self fill:NSMakeRect(lx, 91 + i * 8, 218, 4) radius:2 color:rgb(0xe6e6ea)];
+        if (n > 0.01) [self fill:NSMakeRect(lx, 91 + i * 8, 218 * n, 4) radius:2 color:i ? hot : rgb(0x9794a6)];
     }
-    [self fill:NSInsetRect(kGraph, -3, -3) radius:9 color:rgb(0x3a3c46)];
     if (!_assign && [self needsToDrawRect:kGraph]) [self drawGraph];
 
     const BandShape sel = [self shapeOf:_sel];
@@ -516,61 +448,58 @@ static void fft(float* re, float* im, int n, const float* tw) {
     for (auto& c : _controls) {
         const int id = c.shape >= TYPE ? bandParam(_sel, c.shape == TYPE ? F_TYPE : c.step) : c.shape == CHIP ? bandParam(c.step, F_ON) : c.id;
         double v = e.params[id]; NSRect b = c.box; NSString* name = @(kParams[id].name);
-        if (![self needsToDrawRect:NSInsetRect(b, -6, c.shape == FADER || c.shape == SWITCH ? -50 : -3)]) continue;
+        if (![self needsToDrawRect:NSInsetRect(b, -6, c.shape == FADER || c.shape == SWITCH ? -40 : -3)]) continue;
         const NSRect line = NSMakeRect(b.origin.x, NSMidY(b) - 8, b.size.width, 18);
         if (c.shape == FADER) [self drawFader:c];
         else if (c.shape == SWITCH) [self drawSwitch:c];
         else if (c.shape == MIDI || c.shape == MIDI_RESET) {
             if (c.shape == MIDI_RESET && !_assign) continue;
-            const bool on = c.shape == MIDI && _assign;
-            [self key:b on:on enabled:true];
-            if (!_assign) { NSRect led = NSMakeRect(b.origin.x + 11, NSMidY(b) - 4, 8, 8); [self fill:led radius:4 color:MidiInput::shared().connected() ? hot : rgb(0xc3c6cd)]; [self frame:led radius:4 width:0.8 color:print]; }
-            [self text:c.shape == MIDI_RESET ? @"Mapa inicial" : on ? @"Fet" : @"MIDI" in:NSMakeRect(b.origin.x + (_assign ? 0 : 10), b.origin.y + 5, b.size.width - (_assign ? 0 : 10), 16) size:12 weight:NSFontWeightSemibold color:on ? white : print align:NSTextAlignmentCenter];
+            [self key:b on:c.shape == MIDI && _assign enabled:true];
+            if (!_assign) [self fill:NSMakeRect(b.origin.x + 12, NSMidY(b) - 3.5, 7, 7) radius:3.5 color:MidiInput::shared().connected() ? hot : rgb(0xc9c9d0)];
+            [self text:c.shape == MIDI_RESET ? @"Mapa inicial" : _assign ? @"Fet" : @"MIDI" in:NSMakeRect(b.origin.x + (_assign ? 0 : 10), b.origin.y + 5, b.size.width - (_assign ? 0 : 10), 16) size:12 weight:NSFontWeightSemibold color:ink align:NSTextAlignmentCenter];
         } else if (c.shape == CHIP) {
             const bool on = v > 0.5;
-            [self fill:b radius:5 color:on ? rgb(kBandColor[c.step]) : rgb(0xfcfcfd)];
-            if (!on) [self fill:NSMakeRect(b.origin.x + 9, NSMaxY(b) - 9, b.size.width - 18, 3) radius:1.5 color:rgb(kBandColor[c.step])];
-            [self frame:c.step == _sel ? NSInsetRect(b, -1, -1) : b radius:5 width:c.step == _sel ? 3 : 1.3 color:print];
-            [self text:[NSString stringWithFormat:@"%d", c.step + 1] in:NSOffsetRect(line, 0, on ? 0 : -2) size:14 weight:NSFontWeightBold color:print align:NSTextAlignmentCenter];
+            [self card:b radius:8 color:on ? rgb(kBandColor[c.step]) : white];
+            if (!on) [self fill:NSMakeRect(NSMidX(b) - 7, NSMaxY(b) - 9, 14, 3) radius:1.5 color:rgb(kBandColor[c.step])];
+            if (c.step == _sel) [self frame:b radius:8 width:2 color:ink];
+            [self text:[NSString stringWithFormat:@"%d", c.step + 1] in:NSOffsetRect(line, 0, on ? 0 : -2) size:14 weight:NSFontWeightBold color:rgb(kInk, on || c.step == _sel ? 1 : 0.6) align:NSTextAlignmentCenter];
         } else if (c.shape == TYPE) {
             const bool cur = sel.type == c.step;
-            [self key:b on:cur enabled:!cur || selOn];
-            [self icon:c.step in:NSInsetRect(b, 6, 9) color:cur ? white : print];
+            [self card:b radius:8 color:cur ? rgb(kBandColor[_sel], selOn ? 1 : 0.35) : white];
+            [self icon:c.step in:NSInsetRect(b, 7, 10) color:rgb(kInk, cur ? 1 : 0.6)];
         } else if (c.shape == SLOPE) {
             const bool use = isCut(sel.type);
             [self key:b on:false enabled:use];
-            [self text:[NSString stringWithFormat:@"%d dB", 12 << (int)lround(v)] in:line size:13 weight:NSFontWeightSemibold color:rgb(kPrint, use ? 1 : 0.35) align:NSTextAlignmentCenter];
+            [self text:[NSString stringWithFormat:@"%d dB", 12 << (int)lround(v)] in:line size:13 weight:NSFontWeightSemibold color:rgb(kInk, use ? 1 : 0.3) align:NSTextAlignmentCenter];
         } else if (c.shape == BAND_ON) {
             [self key:b on:selOn enabled:true];
-            [self text:selOn ? @"Activa" : @"Apagada" in:line size:13 weight:NSFontWeightSemibold color:selOn ? white : print align:NSTextAlignmentCenter];
+            [self text:selOn ? @"Activa" : @"Apagada" in:line size:13 weight:NSFontWeightSemibold color:ink align:NSTextAlignmentCenter];
         } else if (c.shape == VALUE || c.shape == BAND_VALUE) {
             const bool use = c.shape == VALUE || c.step != F_GAIN || hasGain(sel.type), held = _active >= 0 && &_controls[_active] == &c;
             [self key:b on:false enabled:use];
-            if (held) [self fill:NSInsetRect(b, 1.3, 1.3) radius:4 color:rgb(kPrint, 0.1)];
-            if (c.shape == BAND_VALUE) [self fill:NSMakeRect(b.origin.x + 7, b.origin.y + 10, 4, b.size.height - 20) radius:2 color:rgb(kBandColor[_sel], selOn && use ? 1 : 0.35)];
-            const double x = b.origin.x + (c.shape == BAND_VALUE ? 18 : 12);
+            if (held) [self frame:b radius:8 width:2 color:ink];
+            const double x = b.origin.x + 12;
             NSString* label = c.shape == VALUE ? name : c.step == F_FREQ ? @"Freqüència" : c.step == F_GAIN ? @"Guany" : @"Q";
-            [self text:label in:NSMakeRect(x, b.origin.y + 7, 120, 14) size:11 weight:NSFontWeightMedium color:rgb(kPrint, use ? 0.65 : 0.35) align:NSTextAlignmentLeft];
-            [self text:use ? text(id, v) : @"-" in:NSMakeRect(x, b.origin.y + 23, 120, 20) size:15 weight:NSFontWeightBold color:rgb(kPrint, !use ? 0.35 : selOn || c.shape == VALUE ? 1 : 0.6) align:NSTextAlignmentLeft];
+            [self text:label in:NSMakeRect(x, b.origin.y + 7, 120, 14) size:11 weight:NSFontWeightMedium color:rgb(kInk, use ? 0.6 : 0.3) align:NSTextAlignmentLeft];
+            [self text:use ? text(id, v) : @"-" in:NSMakeRect(x, b.origin.y + 23, 120, 20) size:15 weight:NSFontWeightBold color:rgb(kInk, !use ? 0.3 : selOn || c.shape == VALUE ? 1 : 0.5) align:NSTextAlignmentLeft];
         } else {
-            const bool on = c.shape == STEP ? lround(v) == c.step : [self tapLit];
-            [self key:b on:on enabled:true];
-            [self text:c.shape == STEP ? @(kDivisionNames[c.step]) : @"Tap" in:line size:c.shape == TAP ? 15 : 13 weight:NSFontWeightSemibold color:on ? white : print align:NSTextAlignmentCenter];
+            [self key:b on:c.shape == STEP ? lround(v) == c.step : [self tapLit] enabled:true];
+            [self text:c.shape == STEP ? @(kDivisionNames[c.step]) : @"Tap" in:line size:c.shape == TAP ? 15 : 13 weight:NSFontWeightSemibold color:ink align:NSTextAlignmentCenter];
         }
     }
     if (_assign) [self drawAssign];
-    const NSRect q = NSMakeRect(kRight + 532, 15, 96, 96);
+    const NSRect q = NSMakeRect(kRight + 548, 15, 96, 96);
     if (![self needsToDrawRect:NSUnionRect(q, NSMakeRect(kRight + 344, 15, 180, 60))]) return;
-    const int phones = _p->server.phones; const double px = kRight + 344, pw = 180;
-    [self text:phones ? @"Mòbil connectat" : @"Control amb el mòbil" in:NSMakeRect(px, 20, pw, 16) size:12 weight:NSFontWeightSemibold color:phones ? rgb(kCall) : print align:NSTextAlignmentRight];
-    [self fill:q radius:3 color:white]; [self frame:q radius:3 width:1.6 color:print];
+    const int phones = _p->server.phones; const double px = kRight + 354, pw = 182;
+    [self text:phones ? @"Mòbil connectat" : @"Control amb el mòbil" in:NSMakeRect(px, 18, pw, 16) size:12 weight:NSFontWeightSemibold color:ink align:NSTextAlignmentRight];
+    [self card:q radius:12 color:white];
     if (_qr) {
         [NSGraphicsContext saveGraphicsState];
         NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationNone;
-        [_qr drawInRect:NSInsetRect(q, 5, 5) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+        [_qr drawInRect:NSInsetRect(q, 7, 7) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
         [NSGraphicsContext restoreGraphicsState];
-        [self text:[_url substringFromIndex:7] in:NSMakeRect(px, 39, pw, 16) size:10.5 weight:NSFontWeightRegular color:dim align:NSTextAlignmentRight];
-        [self text:@"La mateixa wifi" in:NSMakeRect(px, 56, pw, 16) size:11 weight:NSFontWeightRegular color:dim align:NSTextAlignmentRight];
+        [self text:[_url substringFromIndex:7] in:NSMakeRect(px, 36, pw, 16) size:10.5 weight:NSFontWeightRegular color:dim align:NSTextAlignmentRight];
+        [self text:@"La mateixa wifi" in:NSMakeRect(px, 53, pw, 16) size:11 weight:NSFontWeightRegular color:dim align:NSTextAlignmentRight];
     } else [self text:@"Sense wifi" in:NSMakeRect(q.origin.x, NSMidY(q) - 8, q.size.width, 18) size:12 weight:NSFontWeightRegular color:dim align:NSTextAlignmentCenter];
 }
 

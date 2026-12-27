@@ -31,9 +31,9 @@
     NSRect r = _ui.frame; r.size.height += 48;
     _win = [[NSWindow alloc] initWithContentRect:r styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
     _win.title = @"Jota Delay"; _win.releasedWhenClosed = NO;
-    // The same aluminium as the plugin's panel, in light and dark mode.
+    // The same light grey as the plugin's window, also in dark mode.
     _win.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua]; _win.titlebarAppearsTransparent = YES;
-    _win.backgroundColor = [NSColor colorWithSRGBRed:0.953 green:0.957 blue:0.965 alpha:1]; [_win.contentView addSubview:_ui];
+    _win.backgroundColor = [NSColor colorWithSRGBRed:0xf3 / 255. green:0xf3 / 255. blue:0xf5 / 255. alpha:1]; [_win.contentView addSubview:_ui];
     _mac = [NSButton buttonWithTitle:@"So del Mac" target:self action:@selector(toggleMac)]; _mac.frame = NSMakeRect(16, r.size.height - 40, 120, 32);
     NSButton* open = [NSButton buttonWithTitle:@"Obre música…" target:self action:@selector(choose)]; open.frame = NSMakeRect(140, r.size.height - 40, 130, 32);
     _play = [NSButton buttonWithTitle:@"Pausa" target:self action:@selector(toggle)]; _play.frame = NSMakeRect(274, r.size.height - 40, 90, 32); _play.enabled = NO;
