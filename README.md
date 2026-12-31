@@ -29,4 +29,6 @@ The plugin goes to `~/Library/Audio/Plug-Ins/Components`, the app to `~/Applicat
 - `src/Midi.h` MIDI messages, assignments and fader takeover (checked by `test/midi_test.cpp`), `src/Midi.mm` the Mac's MIDI input
   and the default map. Assignments are saved per user and device name (`defaults read com.josepbernad.jotadelay.midi`), and every
   Jota Delay that is open follows the controller.
+- `TASTE.md` what Josep likes in interfaces: read it before changing the window or the phone page. `taste/measure.py` compares the look of
+  a reference with a render of the window.
 - Pro Tools needs an AAX build (Avid SDK and signing): not done. The engine has no macOS code, so it can be reused.

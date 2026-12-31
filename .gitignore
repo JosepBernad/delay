@@ -1,1 +1,3 @@
 build/
+taste/*
+!taste/measure.py
